@@ -356,3 +356,10 @@ span.doc-firma-trabajador svg { display: block; width: 100%; height: auto; }
   .doc-marca-agua.es-propia { background-size: min(580px, 92%) auto; opacity: 0.4; }
   .doc-marca-agua img { display: none; }
 }
+
+/* Trabajadores: aviso cuando no llegan los datos reales y datos aún sin completar. */
+.tr-aviso-prueba { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #fcd34d; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: 13.5px; line-height: 1.45; }
+.tr-aviso-prueba .pi { margin-top: 2px; color: #d97706; }
+.tr-por-completar { color: var(--color-texto-secundario, #6b7280); font-style: italic; }
+.tr-aviso-prueba > span { flex: 1; }
+.tr-aviso-prueba .tr-aviso-prueba__boton { margin: -4px -6px -4px 0; flex: none; color: #92400e; }

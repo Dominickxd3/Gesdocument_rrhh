@@ -38,12 +38,16 @@ export function PaginaMiCuenta() {
   };
   const cambio = !!ficha && (correo.trim() !== ficha.correo || formatoTelefono(telefono) !== ficha.telefono);
 
-  const guardar = () => {
+  const guardar = async () => {
     setIntentado(true);
     if (!ficha || errores.correo || errores.telefono) return;
-    actualizarContacto(ficha.dni, { correo: correo.trim(), telefono: formatoTelefono(telefono) });
-    setIntentado(false);
-    aviso.current?.show({ severity: 'success', summary: 'Datos actualizados', detail: 'Tu correo y teléfono quedaron guardados.', life: 3000 });
+    try {
+      await actualizarContacto(ficha.dni, { correo: correo.trim(), telefono: formatoTelefono(telefono) });
+      setIntentado(false);
+      aviso.current?.show({ severity: 'success', summary: 'Datos actualizados', detail: 'Tu correo y teléfono quedaron guardados.', life: 3000 });
+    } catch (e) {
+      aviso.current?.show({ severity: 'error', summary: 'No se guardaron tus datos', detail: (e as Error).message, life: 6000 });
+    }
   };
 
   const laborales = [

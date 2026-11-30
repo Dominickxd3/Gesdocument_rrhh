@@ -12,14 +12,17 @@ import { InputIcon } from 'primereact/inputicon';
 import { TablaListado, CeldaPersona } from '@/compartido/componentes/TablaListado';
 import { fechaLarga, momento } from '@/compartido/almacen/crearAlmacen';
 import '@/compartido/estilos/listados';
-import { almacenTrabajadores, editarTrabajador, sincronizarConErp, useTrabajadores } from '../aplicacion/almacenTrabajadores';
-import { AREAS, JEFES } from '../infraestructura/datosTrabajadores';
+import { almacenTrabajadores, cargarTrabajadores, editarTrabajador, sincronizarConErp, tieneContratoRegistrado, useTrabajadores } from '../aplicacion/almacenTrabajadores';
+import { JEFES } from '../infraestructura/datosTrabajadores';
 import { MODALIDAD_CORTA, nombreLegible, type Trabajador } from '../dominio/trabajador';
 
 /** Trabajadores (RF01, RF02, RF03): lista sincronizada con el ERP, ficha y edición de contacto y jefatura. */
 export function PaginaTrabajadores() {
   const trabajadores = useTrabajadores();
-  const { sincronizado } = almacenTrabajadores.usar();
+  const { sincronizado, origen, error, cargando } = almacenTrabajadores.usar();
+  // Áreas y jefes posibles salen de la propia lista (reales o de prueba).
+  const areas = useMemo(() => [...new Set(trabajadores.map((t) => t.area).filter(Boolean))].sort(), [trabajadores]);
+  const jefes = useMemo(() => (origen === 'erp' ? trabajadores.map((t) => t.nombre) : JEFES), [origen, trabajadores]);
   const aviso = useAviso();
   const [busqueda, setBusqueda] = useState('');
   const [area, setArea] = useState<string | null>(null);
@@ -37,9 +40,15 @@ export function PaginaTrabajadores() {
 
   const sincronizar = async () => {
     setSincronizando(true);
-    const total = await sincronizarConErp();
-    setSincronizando(false);
-    aviso.current?.show({ severity: 'success', summary: 'Sincronizado con el ERP', detail: `${total} trabajadores activos.`, life: 3000 });
+    try {
+      const r = await sincronizarConErp();
+      const cambios = [r.nuevos && `${r.nuevos} nuevo${r.nuevos > 1 ? 's' : ''}`, r.actualizados && `${r.actualizados} actualizado${r.actualizados > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+      aviso.current?.show({ severity: 'success', summary: 'Sincronizado con el ERP', detail: `${r.total} trabajadores activos${cambios ? ` (${cambios})` : ', sin cambios'}.`, life: 4000 });
+    } catch (e) {
+      aviso.current?.show({ severity: 'error', summary: 'No se pudo sincronizar', detail: (e as Error).message, life: 6000 });
+    } finally {
+      setSincronizando(false);
+    }
   };
 
   const accion = (icono: string, etiqueta: string, alPresionar: () => void) => (
@@ -64,19 +73,35 @@ export function PaginaTrabajadores() {
       <header className="pp-encabezado">
         <div>
           <h1>Trabajadores</h1>
-          <p className="tr-sincronizado">Última sincronización con el ERP: {momento(sincronizado)}</p>
+          <p className="tr-sincronizado">
+            {origen === 'erp'
+              ? `${trabajadores.length} trabajadores activos del ERP · última sincronización: ${sincronizado ? momento(sincronizado) : 'sin registro'}`
+              : cargando
+                ? 'Cargando trabajadores del ERP…'
+                : 'Datos de prueba (inventados)'}
+          </p>
         </div>
         <div className="pp-encabezado__acciones">
           <Button label="Sincronizar con el ERP" icon="pi pi-sync" className="pp-boton-principal" loading={sincronizando} onClick={() => void sincronizar()} />
         </div>
       </header>
 
+      {origen === 'prueba' && !cargando && (
+        <div className="tr-aviso-prueba" role="status">
+          <i className="pi pi-exclamation-triangle" aria-hidden="true" />
+          <span>
+            <strong>No se muestran los trabajadores reales.</strong> {error ?? 'El servidor no respondió.'} Mientras tanto se ven datos de prueba.
+          </span>
+          <Button label="Reintentar" icon="pi pi-refresh" text size="small" className="tr-aviso-prueba__boton" onClick={() => void cargarTrabajadores()} />
+        </div>
+      )}
+
       <div className="pp-filtros__fila">
         <IconField iconPosition="left" className="pp-filtros__busqueda">
           <InputIcon className="pi pi-search" />
           <InputText value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre o DNI" aria-label="Buscar" />
         </IconField>
-        <Dropdown value={area} options={AREAS} onChange={(e) => setArea(e.value ?? null)} placeholder="Todas las áreas" aria-label="Área" filter showClear className="pp-filtros__area" />
+        <Dropdown value={area} options={areas} onChange={(e) => setArea(e.value ?? null)} placeholder="Todas las áreas" aria-label="Área" filter showClear className="pp-filtros__area" />
         <FiltroFechas valor={fechas} alCambiar={setFechas} etiqueta="Ingreso: desde – hasta" />
       </div>
 
@@ -121,10 +146,15 @@ export function PaginaTrabajadores() {
       <VentanaEditar
         trabajador={trabajadores.find((t) => t.dni === editarDni) ?? null}
         alCerrar={() => setEditarDni(null)}
-        alGuardar={(dni, cambios) => {
-          editarTrabajador(dni, cambios);
-          setEditarDni(null);
-          aviso.current?.show({ severity: 'success', summary: 'Datos actualizados', life: 2500 });
+        jefes={jefes}
+        alGuardar={async (dni, cambios) => {
+          try {
+            await editarTrabajador(dni, cambios);
+            setEditarDni(null);
+            aviso.current?.show({ severity: 'success', summary: 'Datos actualizados', life: 2500 });
+          } catch (e) {
+            aviso.current?.show({ severity: 'error', summary: 'No se guardaron los cambios', detail: (e as Error).message, life: 6000 });
+          }
         }}
       />
     </div>
@@ -150,23 +180,28 @@ function VentanaFicha({ trabajador: t, alCerrar, alEditar }: { trabajador: Traba
             <div><dt>Fecha de ingreso</dt><dd>{fechaLarga(t.fechaIngreso)}</dd></div>
             <div><dt>Área</dt><dd>{t.area}</dd></div>
             <div><dt>Cargo</dt><dd>{t.cargo}</dd></div>
-            <div><dt>Sede</dt><dd>{t.sede}</dd></div>
-            <div><dt>Teléfono</dt><dd>{t.telefono}</dd></div>
-            <div className="ancho-completo"><dt>Correo</dt><dd>{t.correo}</dd></div>
-            <div className="ancho-completo"><dt>Jefe inmediato</dt><dd>{t.jefe}</dd></div>
-            <div className="ancho-completo"><dt>Domicilio</dt><dd>{t.domicilio}</dd></div>
+            <div><dt>Sede</dt><dd>{t.sede || <PorCompletar />}</dd></div>
+            <div><dt>Teléfono</dt><dd>{t.telefono || <PorCompletar />}</dd></div>
+            <div className="ancho-completo"><dt>Correo</dt><dd>{t.correo || <PorCompletar />}</dd></div>
+            <div className="ancho-completo"><dt>Jefe inmediato</dt><dd>{t.jefe || <PorCompletar />}</dd></div>
+            <div className="ancho-completo"><dt>Domicilio</dt><dd>{t.domicilio || <PorCompletar />}</dd></div>
           </dl>
           <section>
             <h3 className="pp-panel__subtitulo">Contrato vigente</h3>
+            {!tieneContratoRegistrado(t) ? (
+              <p className="tr-nota">Aún no hay contrato registrado en la plataforma para este trabajador.</p>
+            ) : (
             <dl className="doc-contrato">
               <div className="ancho-completo"><dt>Modalidad</dt><dd>{MODALIDAD_CORTA[t.contrato.modalidad]}</dd></div>
               <div><dt>Suscrito el</dt><dd>{fechaLarga(t.contrato.fecha)}</dd></div>
               <div><dt>Cargo del contrato</dt><dd>{t.contrato.cargo}</dd></div>
               <div><dt>Remuneración</dt><dd>S/ {t.contrato.remuneracion.toLocaleString('en-US', { minimumFractionDigits: 2 })}</dd></div>
             </dl>
+            )}
           </section>
           <section>
             <h3 className="pp-panel__subtitulo">Historial de jefaturas</h3>
+            {t.historialJefes.length === 0 && <p className="tr-nota">Sin jefes registrados todavía.</p>}
             <ol className="pp-linea-tiempo">
               {[...t.historialJefes].reverse().map((h) => (
                 <li key={h.desde}>
@@ -194,13 +229,16 @@ function VentanaFicha({ trabajador: t, alCerrar, alEditar }: { trabajador: Traba
 /** Edición: solo lo que no viene del ERP (contacto) y la jefatura (RF02). */
 function VentanaEditar({
   trabajador: t,
+  jefes,
   alCerrar,
   alGuardar,
 }: {
   trabajador: Trabajador | null;
+  jefes: string[];
   alCerrar: () => void;
-  alGuardar: (dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe'>) => void;
+  alGuardar: (dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe'>) => Promise<void>;
 }) {
+  const [guardando, setGuardando] = useState(false);
   const [datos, setDatos] = useState({ correo: '', telefono: '', jefe: '' });
   const [actual, setActual] = useState<string | null>(null);
   if (t && actual !== t.dni) {
@@ -223,7 +261,18 @@ function VentanaEditar({
       footer={
         <div className="pp-ventana__pie">
           <Button label="Cancelar" text onClick={alCerrar} />
-          <Button label="Guardar" icon="pi pi-check" className="pp-boton-principal" onClick={() => t && alGuardar(t.dni, datos)} />
+          <Button
+            label="Guardar"
+            icon="pi pi-check"
+            className="pp-boton-principal"
+            loading={guardando}
+            onClick={async () => {
+              if (!t) return;
+              setGuardando(true);
+              await alGuardar(t.dni, datos);
+              setGuardando(false);
+            }}
+          />
         </div>
       }
     >
@@ -239,10 +288,22 @@ function VentanaEditar({
         </label>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Jefe inmediato</span>
-          <Dropdown value={datos.jefe} options={JEFES} onChange={(e) => setDatos({ ...datos, jefe: e.value })} />
+          <Dropdown
+            value={datos.jefe}
+            options={jefes.filter((j) => j !== t?.nombre)}
+            onChange={(e) => setDatos({ ...datos, jefe: e.value ?? '' })}
+            placeholder="Elegir jefe inmediato"
+            filter
+            showClear
+          />
           <small className="pp-campo__ayuda">Si cambia, el anterior queda en el historial de jefaturas.</small>
         </label>
       </div>
     </Dialog>
   );
+}
+
+/** Dato que no viene del ERP y aún no se completa. */
+function PorCompletar() {
+  return <span className="tr-por-completar">Por completar</span>;
 }

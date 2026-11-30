@@ -11,6 +11,8 @@ export interface Trabajador {
   fechaIngreso: string;
   /** Jefe inmediato (RF02); los cambios quedan en `historialJefes`. */
   jefe: string;
+  /** DNI del jefe inmediato (solo con datos reales del servidor). */
+  jefeDni?: string;
   historialJefes: { jefe: string; desde: string }[];
   /** Domicilio real, como figura en contratos y adendas. */
   domicilio: string;

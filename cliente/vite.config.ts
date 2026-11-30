@@ -9,6 +9,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { '/api': 'http://localhost:3000' },
+    // 127.0.0.1 (no "localhost"): el servidor escucha solo en IPv4 local.
+    proxy: { '/api': 'http://127.0.0.1:3000' },
   },
 });
