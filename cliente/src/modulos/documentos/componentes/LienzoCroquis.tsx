@@ -202,7 +202,7 @@ export function LienzoCroquis({ control }: { control: ControlCroquis }) {
           }}
         />
       )}
-      {control.vacio && !escribiendo && <span className="lienzo-croquis__ayuda">Dibuja aquí tu croquis: calles, avenida principal y una flecha a tu vivienda. Con «Escribir nombre» toca donde quieras poner el nombre de la avenida.</span>}
+      {control.vacio && !escribiendo && <span className="lienzo-croquis__ayuda">Dibuja aquí tu croquis<span className="lienzo-croquis__ayuda-larga">: calles, avenida principal y una flecha a tu vivienda. Con «Escribir nombre» toca donde quieras poner el nombre de la avenida</span>.</span>}
     </div>
   );
 }

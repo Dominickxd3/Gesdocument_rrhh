@@ -218,3 +218,19 @@
 @media (max-width: 640px) {
   .pp-panel .pp-panel__contenido:not(:has(> .pp-panel__pie)) { padding-bottom: 20px; }
 }
+
+/* ---------- Paneles de detalle en celular: hoja inferior del alto de su contenido ----------
+   Antes ocupaban toda la pantalla y, con poco contenido, dejaban un gran espacio en blanco
+   entre los datos y los botones. Ahora suben desde abajo, miden lo que su contenido y, si es largo,
+   llegan casi hasta arriba con los botones siempre visibles. */
+@media (max-width: 640px) {
+  .p-dialog-mask:has(> .p-dialog.pp-panel) { align-items: flex-end !important; }
+  .p-dialog.pp-panel {
+    height: auto !important;
+    max-height: 92dvh !important;
+    border-radius: 18px 18px 0 0 !important;
+  }
+  .p-dialog.pp-panel .p-dialog-content { flex: 0 1 auto; }
+  .p-dialog.pp-panel .pp-panel__contenido { flex: 0 0 auto; min-height: 0; }
+  .p-dialog.pp-panel .pp-panel__pie { position: sticky; bottom: 0; z-index: 2; margin-top: 4px; background: #fff; }
+}

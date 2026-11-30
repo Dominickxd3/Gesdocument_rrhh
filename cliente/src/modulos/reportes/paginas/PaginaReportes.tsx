@@ -27,7 +27,7 @@ interface Evento {
 
 const MODULOS: Evento['modulo'][] = ['Documentos', 'Incidencias', 'Descansos médicos'];
 
-const ACCION_DOCUMENTO = { creado: 'Preparó', enviado: 'Envió a firma', observado: 'Observó', corregido: 'Corrigió', firmado: 'Firmó' } as const;
+const ACCION_DOCUMENTO = { creado: 'Preparó', enviado: 'Envió a firma', observado: 'Observó', corregido: 'Corrigió', retirado: 'Retiró el envío', firmado: 'Firmó' } as const;
 const ACCION_DESCANSO = { aviso: 'Registró aviso', sustento: 'Presentó sustentos', verificado: 'Verificó en portal', observado: 'Observó', aprobado: 'Aprobó', rechazado: 'Rechazó' } as const;
 
 const REPORTES = [

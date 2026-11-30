@@ -5,3 +5,7 @@ dist/
 *.log
 .env.local
 *.local
+servidor/scripts/salida/
+# Documentación interna del ERP y de su seguridad: solo local (el repositorio es público)
+servidor/bd/ERP.md
+servidor/bd/README.md

@@ -11,6 +11,8 @@ import { notificar } from '@/compartido/notificaciones/notificaciones';
 const ANCHO_PX = 794;
 const ALTO_PAGINA_PX = 1123;
 const ESCALA = 2;
+/** Márgenes de cada página del PDF (arriba y abajo), en px a 96 ppp (~15 mm). */
+const MARGEN_PX = 56;
 const A4_PT = { ancho: 595.28, alto: 841.89 };
 
 /** Ajustes solo para la copia: hoja a tamaño real, sin zoom, sin herramientas de firma. */
@@ -22,7 +24,17 @@ const AJUSTES = `
   .pdf-copia .hoja-escalable { width: auto !important; height: auto !important; }
   .pdf-copia .hoja-escalable__hoja { position: static !important; transform: none !important; }
   .pdf-copia .doc-hoja { box-shadow: none !important; }
-  .pdf-copia .doc-marca-agua { position: absolute !important; top: 40% !important; left: 0; right: 0; }
+  /* La marca de agua y el número de página se dibujan en cada página del PDF (ver paginar). */
+  .pdf-copia .doc-marca-agua, .pdf-copia .paginador__marca { display: none !important; }
+  .pdf-copia .ing-numero, .pdf-copia .doc-pagina { display: none !important; }
+  /* Los márgenes de arriba y abajo los pone cada página del PDF. */
+  .pdf-copia .doc-hoja.doc-legal { padding-top: 0 !important; padding-bottom: 0 !important; min-height: 0 !important; }
+  .pdf-copia .doc-paginas { gap: 0 !important; }
+  /* El logo tiene margen negativo en pantalla: en el PDF quedaría cortado por arriba. */
+  .pdf-copia .ing-logo { margin-top: 0 !important; }
+  .pdf-copia .doc-hoja.doc-legal { padding-top: 4px !important; }
+  /* Avisos de pantalla que no van en el documento. */
+  .pdf-copia .ing-firma__pendiente, .pdf-copia .ing-firma__pendiente-croquis { visibility: hidden !important; }
 `;
 
 /** Nombre de archivo legible: sin caracteres que el sistema no acepta. */
@@ -79,8 +91,36 @@ const esperarCarga = (elementos: (HTMLImageElement | HTMLLinkElement)[]) =>
  * Dibuja el elemento en un lienzo, a ancho A4. La copia se arma en un marco de 794 px de ancho,
  * así se mide y se dibuja con el diseño de escritorio aunque se descargue desde un celular.
  */
-async function dibujar(elemento: HTMLElement): Promise<HTMLCanvasElement> {
+interface Dibujo {
+  lienzo: HTMLCanvasElement;
+  /** Dónde empieza cada hoja del documento (después de la primera): ahí se fuerza un salto de página. */
+  saltos: number[];
+  /** Dónde hay firmas: un documento que termina con firmas no comparte página con el siguiente. */
+  firmas: number[];
+  /** Inicio de cada párrafo, título o elemento de lista: lugares preferidos para cortar la página. */
+  cortes: number[];
+  /** Bloques que no se deben partir entre dos páginas (firmas, tablas, croquis): [arriba, abajo]. */
+  bloques: [number, number][];
+  /** Marca de agua para repetir en cada página (si el documento tiene). */
+  marca: { imagen: HTMLImageElement; ancho: number; opacidad: number } | null;
+}
+
+async function marcaDeAgua(elemento: HTMLElement): Promise<Dibujo['marca']> {
+  const capa = elemento.querySelector<HTMLElement>('.doc-marca-agua');
+  const src = capa?.querySelector('img')?.getAttribute('src');
+  if (!capa || !src) return null;
+  const imagen = new Image();
+  imagen.src = await aDataUrl(src).catch(() => src);
+  await imagen.decode().catch(() => undefined);
+  const propia = capa.classList.contains('es-propia');
+  return { imagen, ancho: propia ? 600 : 420, opacidad: propia ? 0.45 : 0.12 };
+}
+
+async function dibujar(elemento: HTMLElement): Promise<Dibujo> {
+  const marca = await marcaDeAgua(elemento);
   const clon = elemento.cloneNode(true) as HTMLElement;
+  // Vista página por página: la copia sale como documento completo.
+  clon.classList.remove('es-paginado');
   clon.querySelectorAll('canvas').forEach((c) => c.remove());
   // Las imágenes (logo, firmas) se incrustan para que salgan dentro de la imagen.
   await Promise.all(
@@ -108,6 +148,29 @@ async function dibujar(elemento: HTMLElement): Promise<HTMLCanvasElement> {
     await new Promise((listo) => requestAnimationFrame(() => listo(null)));
 
     const alto = Math.ceil(copia.scrollHeight);
+    // Cada hoja del documento (Ética, Vestimenta, Reglamento…) empieza en una página nueva.
+    const origen = copia.getBoundingClientRect().top;
+    const saltos = Array.from(copia.querySelectorAll<HTMLElement>('.doc-paginas > .doc-hoja'))
+      .map((h) => Math.round(h.getBoundingClientRect().top - origen))
+      .filter((y) => y > 4);
+    const firmas = Array.from(
+      copia.querySelectorAll<HTMLElement>('.doc-firmas, .ing-firma, .ing-firma-huella, .ing-huella-firma, .ing-firma-derecha, .constancia__firma-unica, .doc-hoja__firmas'),
+    ).map((e) => Math.floor(e.getBoundingClientRect().top - origen));
+    const cortes = Array.from(copia.querySelectorAll<HTMLElement>('p, li, h3, h4, table, .doc-firmas, .ing-firma, .ing-croquis-zona'))
+      .map((e) => Math.floor(e.getBoundingClientRect().top - origen))
+      .filter((v) => v > 0);
+    const bloques = Array.from(
+      copia.querySelectorAll<HTMLElement>(
+        '.doc-firmas, .ing-firma, .ing-firma-huella, .ing-huella-firma, .ing-firma-derecha, .constancia__firma-unica, .ing-formato, .ing-croquis-zona, .doc-hoja__firmas, tr, img',
+      ),
+    ).map((b) => {
+      const r = b.getBoundingClientRect();
+      // Las firmas van siempre con el párrafo anterior ("Estando conformes…"): nunca quedan solas en una página.
+      const esFirma = b.matches('.doc-firmas, .ing-firma, .ing-firma-huella, .ing-huella-firma, .ing-firma-derecha, .constancia__firma-unica, .doc-hoja__firmas');
+      const anterior = esFirma ? b.previousElementSibling?.getBoundingClientRect() : undefined;
+      const arriba = Math.min(r.top, anterior?.top ?? r.top);
+      return [Math.floor(arriba - origen), Math.ceil(r.bottom - origen)] as [number, number];
+    });
     const html = new XMLSerializer().serializeToString(copia);
     const svg =
       `<svg xmlns="http://www.w3.org/2000/svg" width="${ANCHO_PX}" height="${alto}">` +
@@ -127,7 +190,7 @@ async function dibujar(elemento: HTMLElement): Promise<HTMLCanvasElement> {
     ctx.fillRect(0, 0, lienzo.width, lienzo.height);
     ctx.scale(ESCALA, ESCALA);
     ctx.drawImage(imagen, 0, 0);
-    return lienzo;
+    return { lienzo, saltos, firmas, cortes, bloques, marca };
   } finally {
     marco.remove();
   }
@@ -139,19 +202,100 @@ interface PaginaPdf {
   alto: number;
 }
 
-/** Corta la imagen en páginas A4 y las pasa a JPEG. */
-async function paginar(lienzo: HTMLCanvasElement): Promise<PaginaPdf[]> {
+/** ¿La fila está en blanco (sin texto ni líneas)? Se mira en el lienzo completo, sin la marca de agua. */
+function filaEnBlanco(datos: Uint8ClampedArray, ancho: number, fila: number): boolean {
+  const inicio = fila * ancho * 4;
+  for (let i = inicio; i < inicio + ancho * 4; i += 8) {
+    if (datos[i] < 238 || datos[i + 1] < 238 || datos[i + 2] < 238) return false;
+  }
+  return true;
+}
+
+/**
+ * Corta el documento en páginas A4 sin partir líneas: cada corte se hace en una franja en blanco
+ * cerca del final de la página. Cada hoja del documento empieza en página nueva, se omiten las páginas
+ * vacías y cada página lleva márgenes y la marca de agua centrada.
+ */
+async function paginar({ lienzo, saltos, firmas, cortes, bloques, marca }: Dibujo): Promise<PaginaPdf[]> {
+  const ancho = lienzo.width;
   const altoPagina = ALTO_PAGINA_PX * ESCALA;
+  // Documentos (contratos, ingreso, memorándums): márgenes propios por página. Boletas y papeletas: como antes.
+  const esDocumento = !!marca;
+  const margen = esDocumento ? MARGEN_PX * ESCALA : 0;
+  const util = altoPagina - margen * 2;
+  const ctxLienzo = lienzo.getContext('2d')!;
+  const forzados = saltos.map((y) => y * ESCALA);
+
+  // 1. Dónde cortar.
+  const tramos: [number, number][] = [];
+  let y = 0;
+  while (y < lienzo.height) {
+    const limite = y + util;
+    // Salto a hoja nueva, salvo que la página quedaría casi vacía (menos de 30 %) con el final de la hoja anterior.
+    // (si ese final tiene firmas, el documento terminó ahí y el siguiente sí empieza en página nueva).
+    const conFirmas = (desde: number, hasta: number) => firmas.some((f) => f * ESCALA >= desde && f * ESCALA < hasta);
+    const salto = forzados.find(
+      (f) => f > y + 8 && f <= limite && !(f - y < util * 0.3 && y > 0 && !forzados.includes(y) && !conFirmas(y, f)),
+    );
+    let corte: number;
+    if (salto) corte = salto;
+    else if (limite >= lienzo.height) corte = lienzo.height;
+    else if (
+      // Primero, cortar justo antes de un párrafo (así ningún párrafo queda partido entre dos hojas)…
+      cortes.some((c) => c * ESCALA > y + util * 0.55 && c * ESCALA <= limite)
+    ) {
+      corte = Math.max(...cortes.map((c) => c * ESCALA).filter((c) => c > y + util * 0.55 && c <= limite)) - 2 * ESCALA;
+    } else {
+      // …si un párrafo es más largo que media página, se corta entre dos líneas.
+      // Busca hacia arriba una franja en blanco (entre dos líneas), sin bajar de 60 % de la página.
+      const desde = Math.floor(y + util * 0.6);
+      const datos = ctxLienzo.getImageData(0, desde, ancho, limite - desde).data;
+      corte = limite;
+      for (let f = limite - desde - 1; f >= 0; f--) {
+        if (filaEnBlanco(datos, ancho, f)) {
+          corte = desde + f;
+          break;
+        }
+      }
+    }
+    // Si el corte cae dentro de un bloque (firmas, tabla, croquis), el bloque entero pasa a la página siguiente.
+    if (!salto && corte < lienzo.height) {
+      const dentro = bloques
+        .map(([a, b]) => [a * ESCALA, b * ESCALA])
+        .filter(([a, b]) => a < corte && b > corte && a > y + util * 0.25)
+        .sort((p, q) => p[0] - q[0])[0];
+      if (dentro) corte = dentro[0] - 4 * ESCALA;
+    }
+    // Se omiten tramos vacíos (por ejemplo, el espacio sobrante al final).
+    const alto = corte - y;
+    const muestra = ctxLienzo.getImageData(0, y, ancho, Math.max(1, alto)).data;
+    let vacio = true;
+    for (let f = 0; f < alto && vacio; f += 3) if (!filaEnBlanco(muestra, ancho, f)) vacio = false;
+    if (!vacio) tramos.push([y, corte]);
+    y = corte;
+  }
+
+  // 2. Armar cada página: marca de agua y contenido (multiplicado para que la marca se vea detrás).
   const paginas: PaginaPdf[] = [];
-  for (let y = 0; y < lienzo.height; y += altoPagina) {
-    const alto = Math.min(altoPagina, lienzo.height - y);
-    if (alto < 24 * ESCALA && paginas.length > 0) break; // resto casi vacío
-    const trozo = document.createElement('canvas');
-    trozo.width = lienzo.width;
-    trozo.height = alto;
-    trozo.getContext('2d')!.drawImage(lienzo, 0, y, lienzo.width, alto, 0, 0, lienzo.width, alto);
-    const blob = await new Promise<Blob>((listo) => trozo.toBlob((b) => listo(b!), 'image/jpeg', 0.92));
-    paginas.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), ancho: trozo.width, alto });
+  for (const [desde, hasta] of tramos) {
+    const pagina = document.createElement('canvas');
+    pagina.width = ancho;
+    pagina.height = altoPagina;
+    const ctx = pagina.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, ancho, altoPagina);
+    if (marca && marca.imagen.naturalWidth) {
+      const w = marca.ancho * ESCALA;
+      const h = (marca.imagen.naturalHeight / marca.imagen.naturalWidth) * w;
+      ctx.globalAlpha = marca.opacidad;
+      ctx.drawImage(marca.imagen, (ancho - w) / 2, (altoPagina - h) / 2, w, h);
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.drawImage(lienzo, 0, desde, ancho, hasta - desde, 0, margen, ancho, hasta - desde);
+    ctx.globalCompositeOperation = 'source-over';
+    const blob = await new Promise<Blob>((listo) => pagina.toBlob((b) => listo(b!), 'image/jpeg', 0.92));
+    paginas.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), ancho, alto: altoPagina });
   }
   return paginas;
 }

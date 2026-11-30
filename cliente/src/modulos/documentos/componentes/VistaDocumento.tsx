@@ -16,6 +16,7 @@ import { HojasReglamento } from './HojasReglamento';
 import { HerramientasCroquis, LienzoCroquis, useControlCroquis } from './LienzoCroquis';
 import { HojaDeclaracion, HojasIngreso, PIE_DOCUMENTOS, nombreEnDocumento } from './HojasIngreso';
 import { fechaEnTexto } from '@/compartido/formato/montos';
+import { BarraPaginas, HojaPaginada, usePaginador } from './PaginadorDocumento';
 
 /** Texto breve de los documentos sin modelo propio (los de ingreso, contrato y adenda tienen su hoja). */
 const TEXTOS: Partial<Record<Documento['tipo'], (n: string, dni: string, cargo: string, area: string, ingreso: string) => string[]>> = {
@@ -48,10 +49,14 @@ export function MarcaAgua() {
     prueba.onload = () => setSrc('/marca-agua.png');
     prueba.src = '/marca-agua.png';
   }, []);
-  // Una sola marca de agua centrada: en pantalla queda fija en el centro al desplazarse;
-  // al imprimir se repite una vez por hoja, centrada (como la marca de agua de Word).
+  // En pantalla: anclada a cada hoja, centrada y repetida a lo largo si la hoja es larga (fondo de la capa).
+  // Al imprimir se usa la imagen, una vez por hoja y centrada (como la marca de agua de Word).
   return (
-    <div className={`doc-marca-agua${src === '/marca-agua.png' ? ' es-propia' : ''}`} aria-hidden="true">
+    <div
+      className={`doc-marca-agua${src === '/marca-agua.png' ? ' es-propia' : ''}`}
+      style={{ '--marca-agua': `url(${src})` } as React.CSSProperties}
+      aria-hidden="true"
+    >
       <img src={src} alt="" />
     </div>
   );
@@ -146,7 +151,7 @@ function Firmas({ nombre, dni, firma }: { nombre: string; dni: string; firma?: E
     <div className="doc-firmas">
       <div className="doc-firmas__parte">
         <div className="doc-firmas__espacio">
-          {firmaEmpleador ? <img src={firmaEmpleador} alt="Firma del representante legal" /> : <small>Firma del representante (Boletas → Configuración)</small>}
+          {firmaEmpleador ? <img src={firmaEmpleador} alt="Firma del representante legal" /> : null}
         </div>
         <span className="doc-firmas__linea" />
         <strong>GRUPO PECUARIO S.A.C.</strong>
@@ -216,6 +221,8 @@ function HojaContrato({ documento: d, firma, total }: { documento: Documento; fi
 const GERENTE_GENERAL = import.meta.env.VITE_GERENTE_GENERAL ?? 'NOMBRE DEL GERENTE GENERAL';
 const DNI_GERENTE_GENERAL = import.meta.env.VITE_DNI_GERENTE_GENERAL ?? '00000000';
 const RUC_EMPRESA = import.meta.env.VITE_RUC_EMPRESA ?? '00000000000';
+/** Firma con sello del Gerente General (imagen local en public/privado/, fuera del repositorio). Solo para constancias. */
+const FIRMA_GERENTE_GENERAL = import.meta.env.VITE_FIRMA_GERENTE_GENERAL || null;
 
 /**
  * Constancia de trabajo con el formato de Gestión Humana: la suscribe el Gerente General.
@@ -223,11 +230,11 @@ const RUC_EMPRESA = import.meta.env.VITE_RUC_EMPRESA ?? '00000000000';
  * la empresa queda a la izquierda y el trabajador a la derecha.
  */
 function HojaConstancia({ nombre, dni, cargo, fecha, firma, recibe }: { nombre: string; dni: string; cargo: string; fecha: string; firma?: EventoDocumento; recibe: boolean }) {
-  const firmaEmpleador = useFirmaEmpleador();
+  const firmaEmpleador = FIRMA_GERENTE_GENERAL;
   const empresa = (
     <div className="doc-firmas__parte">
       <div className="doc-firmas__espacio">
-        {firmaEmpleador ? <img className="doc-firma-empresa" src={firmaEmpleador} alt="Firma del Gerente General" /> : <small>Firma del Gerente General (Boletas → Configuración)</small>}
+        {firmaEmpleador ? <img className="doc-firma-empresa" src={firmaEmpleador} alt="Firma del Gerente General" /> : null}
       </div>
       <span className="doc-firmas__linea" />
       <strong>GRUPO PECUARIO S.A.C.</strong>
@@ -296,6 +303,9 @@ export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMu
   const { borrar } = control;
   const [zoom, setZoom] = useState(1);
   const firmando = !!alFirmar && !firma;
+  // Lectura página por página (al firmar se mantiene el documento de corrido, con su espacio de firma).
+  const paginado = visible && !!d && !archivo && !firmando;
+  const paginas = usePaginador(paginado, visor, d?.id);
   // Croquis de domicilio: el trabajador lo dibuja sobre las cuadras al firmar.
   const croquis = useControlCroquis();
   const { borrar: borrarCroquis } = croquis;
@@ -352,7 +362,7 @@ export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMu
               }
             />
           )}
-          <span className="pp-espaciador" />
+          {paginado ? <BarraPaginas pagina={paginas.pagina} total={paginas.total} ir={paginas.ir} /> : <span className="pp-espaciador" />}
           {firmando ? (
             <Button label="Cancelar" text onClick={alCerrar} />
           ) : (
@@ -362,7 +372,8 @@ export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMu
       }
     >
       <ContextoFirmar.Provider value={firmando && !enCroquis ? control : null}>
-      <div className="dm-visor" style={{ zoom }} ref={visor}>
+      <div className={`dm-visor${paginado ? ' es-paginado' : ''}`} style={{ zoom, ...paginas.estilo }} ref={visor}>
+        <HojaPaginada activo={paginado} marca={<MarcaAgua />} alDeslizar={(paso) => paginas.ir(paginas.pagina + paso)}>
         {d && archivo ? (
           <>
             {archivo.tipo.startsWith('image/') ? <img src={archivo.url} alt="" /> : <iframe src={archivo.url} title={etiquetaTipo(d.tipo)} />}
@@ -497,6 +508,7 @@ export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMu
             </article>
           )
         )}
+        </HojaPaginada>
       </div>
       </ContextoFirmar.Provider>
       {enCroquis && (

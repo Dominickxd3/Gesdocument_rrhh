@@ -337,3 +337,6 @@
   .personales__acciones { width: 100%; justify-content: flex-end; }
 }
 .personales__aviso-formato { display: flex; gap: 6px; align-items: center; color: #92400e; font-size: 12px; }
+
+/* Panel del documento (RR. HH.): ayuda sobre corregir o retirar un envío. */
+.dm-pie-ayuda { color: var(--pp-gris-500, #6b7280); font-size: 12.5px; line-height: 1.4; text-align: center; }

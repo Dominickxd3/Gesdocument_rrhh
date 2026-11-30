@@ -3,16 +3,17 @@ import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import { Checkbox } from 'primereact/checkbox';
 import { Insignia } from '@/compartido/componentes/Insignia';
-import { BotonArchivo } from '@/compartido/componentes/BotonArchivo';
 import { momento } from '@/compartido/almacen/crearAlmacen';
 import { infoEstado, etiquetaTipo, ultimoEvento, type CroquisFirmado, type Documento, type EventoDocumento } from '../dominio/documento';
 import { VistaDocumento } from './VistaDocumento';
+import type { AccionCorreccion } from './VentanaCorregirDocumento';
 
 const ACCIONES: Record<EventoDocumento['accion'], { texto: string; icono: string }> = {
   creado: { texto: 'preparó el documento', icono: 'pi pi-file' },
   enviado: { texto: 'lo envió para firma', icono: 'pi pi-send' },
   observado: { texto: 'lo observó', icono: 'pi pi-exclamation-circle' },
-  corregido: { texto: 'subió una versión corregida', icono: 'pi pi-replay' },
+  corregido: { texto: 'lo corrigió', icono: 'pi pi-replay' },
+  retirado: { texto: 'retiró el envío', icono: 'pi pi-undo' },
   firmado: { texto: 'lo firmó electrónicamente', icono: 'pi pi-check' },
 };
 
@@ -22,7 +23,8 @@ interface Propiedades {
   modo: 'rrhh' | 'trabajador';
   alCerrar: () => void;
   alEnviar?: (d: Documento) => void;
-  alCorregir?: (d: Documento, archivo?: string) => void;
+  /** RR. HH.: corregir, retirar el envío o eliminar el borrador (abre la ventana con el motivo). */
+  alGestionar?: (d: Documento, accion: AccionCorreccion) => void;
   alFirmar?: (d: Documento, imagen: string, croquis?: CroquisFirmado) => void;
   alObservar?: (d: Documento) => void;
 }
@@ -37,6 +39,8 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
   const estado = infoEstado(d.estado);
   const observacion = ultimoEvento(d, 'observado');
   const firma = ultimoEvento(d, 'firmado');
+  // El trabajador ve por qué le llegó una versión corregida (si la corrección es posterior al último envío o a su observación).
+  const correccion = modo !== 'rrhh' && d.estado === 'pendiente_firma' && d.historial[d.historial.length - 1]?.accion === 'corregido' ? d.historial[d.historial.length - 1] : null;
   const esRrhh = modo === 'rrhh';
 
   return (
@@ -70,6 +74,16 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
             <div>
               <strong>Firmado por {firma.usuario}</strong>
               <small>{momento(firma.fecha)}</small>
+            </div>
+          </div>
+        )}
+        {correccion && (
+          <div className="dm-resolucion es-observado">
+            <i className="pi pi-replay" aria-hidden="true" />
+            <div>
+              <strong>Gestión Humana corrigió este documento</strong>
+              <small>{momento(correccion.fecha)}</small>
+              {correccion.nota && <p>“{correccion.nota}”</p>}
             </div>
           </div>
         )}
@@ -132,13 +146,18 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
         {esRrhh && d.estado === 'preparacion' && (
           <footer className="pp-panel__pie">
             <Button label="Enviar al trabajador para firma" icon="pi pi-send" className="pp-boton-principal dm-boton-ancho" onClick={() => acciones.alEnviar?.(d)} />
+            <div className="pp-panel__decision">
+              <Button label="Eliminar" icon="pi pi-trash" outlined severity="danger" onClick={() => acciones.alGestionar?.(d, 'eliminar')} />
+              <Button label="Editar" icon="pi pi-pencil" outlined className="pp-boton-secundario" onClick={() => acciones.alGestionar?.(d, 'corregir')} />
+            </div>
           </footer>
         )}
-        {esRrhh && d.estado === 'observado' && (
+        {esRrhh && (d.estado === 'pendiente_firma' || d.estado === 'observado') && (
           <footer className="pp-panel__pie">
+            {d.estado === 'pendiente_firma' && <small className="dm-pie-ayuda">¿Lo enviaste con un error? Corrígelo antes de que lo firme o retira el envío.</small>}
             <div className="pp-panel__decision">
-              <BotonArchivo etiqueta="Subir versión corregida" clase="pp-boton-secundario p-button-outlined" alElegir={(nombre) => acciones.alCorregir?.(d, nombre)} />
-              <Button label="Regenerar y reenviar" icon="pi pi-replay" className="pp-boton-principal" onClick={() => acciones.alCorregir?.(d)} />
+              <Button label="Retirar envío" icon="pi pi-undo" outlined className="pp-boton-secundario" onClick={() => acciones.alGestionar?.(d, 'retirar')} />
+              <Button label="Corregir y reenviar" icon="pi pi-replay" className="pp-boton-principal" onClick={() => acciones.alGestionar?.(d, 'corregir')} />
             </div>
           </footer>
         )}
@@ -173,3 +192,4 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
 }
 
 export const tituloDocumento = (d: Documento) => `${etiquetaTipo(d.tipo)}${d.version > 1 ? ` · v${d.version}` : ''}`;
+

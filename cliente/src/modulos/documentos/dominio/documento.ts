@@ -101,7 +101,7 @@ export function resumirExpediente(documentos: Documento[]): ResumenExpediente {
 }
 
 export interface EventoDocumento {
-  accion: 'creado' | 'enviado' | 'observado' | 'corregido' | 'firmado';
+  accion: 'creado' | 'enviado' | 'observado' | 'corregido' | 'retirado' | 'firmado';
   usuario: string;
   fecha: string;
   nota?: string;

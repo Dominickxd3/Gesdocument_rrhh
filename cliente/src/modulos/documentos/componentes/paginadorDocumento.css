@@ -1,0 +1,191 @@
+/* Lectura página por página (solo con la clase es-paginado en el visor). */
+.paginador__marca { display: none; }
+
+.dm-visor.es-paginado { align-items: flex-start; min-height: 0; overflow: hidden; }
+
+/* La hoja: tamaño de una página, con relleno de márgenes y una sola marca de agua. */
+.es-paginado .paginador__hoja {
+  position: relative;
+  isolation: isolate;
+  width: var(--pag-ancho-hoja, 100%);
+  height: var(--pag-alto-hoja, 70vh);
+  margin: 0 auto;
+  padding: var(--pag-relleno, 40px 48px);
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  touch-action: pan-y;
+}
+.es-paginado .paginador__marca { display: block; position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.es-paginado .paginador__marca .doc-marca-agua { inset: 0; }
+
+/* El contenido se reparte en columnas del tamaño de la página; se muestra una a la vez. */
+.es-paginado .paginador__flujo {
+  position: relative;
+  z-index: 1;
+  width: var(--pag-ancho, 100%);
+  height: var(--pag-alto, 60vh);
+  column-width: var(--pag-ancho, 100%);
+  column-gap: var(--pag-separacion, 48px);
+  column-fill: auto;
+  transform: translateX(var(--pag-x, 0));
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Dentro de la página, las hojas originales pierden su marco (sombra, márgenes, marca propia)
+   y cada una empieza en una página nueva. */
+.es-paginado .paginador__flujo .doc-paginas { display: block; gap: 0; }
+.es-paginado .paginador__flujo .doc-hoja {
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  isolation: auto;
+}
+.es-paginado .paginador__flujo .doc-hoja + .doc-hoja { break-before: column; }
+.es-paginado .paginador__flujo .doc-marca-agua { display: none; }
+/* La numeración propia de las hojas se reemplaza por "Página x de N". */
+.es-paginado .paginador__flujo .ing-numero,
+.es-paginado .paginador__flujo .doc-pagina { display: none; }
+
+/* Evitar cortes feos entre páginas. */
+.es-paginado .paginador__flujo :is(h3, h4) { break-after: avoid; }
+.es-paginado .paginador__flujo :is(.doc-firmas, .ing-firma, .ing-formato, .ing-croquis-zona, .constancia__firma-unica, tr, img) { break-inside: avoid; }
+.es-paginado .paginador__flujo :is(p, li) { orphans: 2; widows: 2; }
+
+/* Barra de páginas, bajo la hoja. */
+.paginador__barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.96);
+  box-shadow: 0 -2px 12px rgb(15 23 42 / 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(680px, calc(100% - 24px));
+  margin: 10px auto 0;
+  box-sizing: border-box;
+}
+.paginador__barra button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #fff;
+  color: #111827;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.paginador__barra button:hover:not(:disabled) { background: #f3f4f6; }
+.paginador__barra button:disabled { opacity: 0.4; cursor: default; }
+.paginador__contador { color: #4b5563; font-size: 13.5px; }
+.paginador__contador strong { color: #111827; }
+
+@media (max-width: 640px) {
+  .paginador__barra button { padding: 8px 10px; }
+  .paginador__barra button span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .es-paginado .paginador__flujo { transition: none; }
+}
+
+/* Las firmas nunca quedan solas en una página: van junto al último párrafo del documento. */
+.es-paginado .paginador__flujo :is(.doc-firmas, .ing-firma, .ing-firma-huella, .ing-huella-firma, .ing-firma-derecha, .constancia__firma-unica, .doc-hoja__firmas) {
+  break-before: avoid;
+}
+
+/* Hoja A4 escalada para verse completa: el marco ocupa el tamaño ya escalado y la hoja se reduce dentro. */
+.es-paginado .paginador__marco {
+  width: calc(var(--pag-ancho-hoja, 680px) * var(--pag-escala, 1));
+  height: calc(var(--pag-alto-hoja, 962px) * var(--pag-escala, 1));
+  margin: 0 auto;
+}
+.es-paginado .paginador__marco > .paginador__hoja {
+  flex: none;
+  margin: 0;
+  transform: scale(var(--pag-escala, 1));
+  transform-origin: top left;
+}
+/* La ventana del documento aprovecha el alto de la pantalla. */
+@media (min-width: 641px) {
+  .p-dialog.dm-ventana-documento:has(.es-paginado) { max-height: 96vh; }
+}
+
+/* Croquis: entra en una sola hoja A4 (cuadras con menos aire arriba y abajo). */
+.es-paginado .paginador__flujo .ing-cuadras { margin: 28px 36px 22px; row-gap: 40px; }
+.es-paginado .paginador__flujo .ing-croquis-zona ~ .ing-espacio { height: 0; margin: 0; }
+.es-paginado .paginador__flujo .ing-croquis-zona ~ .ing-firma-derecha { margin-top: 12px; }
+
+/* Hoja que sigue en la misma página que el final de la anterior (para no dejar una página casi vacía). */
+.es-paginado .paginador__flujo .doc-hoja.es-continua { break-before: auto; margin-top: 40px; }
+
+/* Ningún párrafo, punto de lista o artículo se parte entre dos páginas: si no cabe, pasa entero a la siguiente. */
+.es-paginado .paginador__flujo :is(p, li, h3, h4) { break-inside: avoid; }
+
+/* Más espacio para la hoja: menos margen alrededor. */
+.dm-visor.es-paginado { padding: 12px !important; }
+@media (min-width: 641px) {
+  .p-dialog.dm-ventana-documento:has(.es-paginado) { width: auto !important; max-width: 96vw; }
+  .p-dialog.dm-ventana-documento:has(.es-paginado) .p-dialog-header { padding-top: 12px; padding-bottom: 12px; }
+  .p-dialog.dm-ventana-documento:has(.es-paginado) .p-dialog-footer { padding-top: 10px; padding-bottom: 10px; }
+}
+
+/* La barra de páginas, dentro del pie de la ventana (junto a Descargar y Cerrar). */
+.p-dialog-footer .paginador__barra {
+  position: static;
+  flex: 1;
+  justify-content: center;
+  gap: 14px;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+@media (max-width: 900px) {
+  .p-dialog-footer .paginador__barra button span { display: none; }
+  .p-dialog-footer .paginador__barra button { padding: 8px 10px; }
+}
+
+/* Párrafo muy largo: puede seguir en la página siguiente (al menos 3 líneas en cada una). */
+.es-paginado .paginador__flujo :is(p, li).permite-corte { break-inside: auto; orphans: 3; widows: 3; }
+
+/* Contador: "Página 2 de 6" y, en pantallas angostas, "2 / 6". */
+.paginador__corto { display: none; white-space: nowrap; }
+.paginador__contador { white-space: nowrap; }
+@media (max-width: 640px) {
+  .paginador__texto { display: none; }
+  .paginador__corto { display: inline; }
+  .p-dialog-footer .paginador__barra { flex: 0 1 auto; gap: 8px; }
+}
+
+/* Si el bloque de firmas no entra completo (pantallas bajas), se separa entre la firma de la empresa y la
+   del trabajador, pero cada firma queda entera: línea, nombre y DNI siempre juntos. */
+.es-paginado .paginador__flujo :is(.doc-firmas__parte, .doc-firmas > div, .ing-firma) { break-inside: avoid; }
+
+/* El pie con la dirección nunca queda solo en una página: va con el texto anterior. */
+.es-paginado .paginador__flujo .ing-pie { break-before: avoid; break-inside: avoid; }
+.es-paginado .paginador__flujo .ing-hoja__cuerpo > :last-child { break-after: avoid; }
+/* En la vista por páginas la hoja no es flex (así el navegador respeta los "no cortar antes de"). */
+.es-paginado .paginador__flujo .ing-hoja { display: block; }
+.es-paginado .paginador__flujo .ing-pie.pie-oculto { display: none; }
+/* En el celular hay una regla con !important que devuelve el relleno a la hoja: en la vista por páginas
+   ese relleno crea páginas en blanco al final, así que se anula aquí. */
+.es-paginado .paginador__flujo .doc-hoja { padding: 0 !important; }
+/* El Reglamento usa columnas propias (para imprimir a dos columnas). Dentro de la vista por páginas
+   —que ya usa columnas— eso deja páginas vacías al final, así que aquí se lee de corrido. */
+.es-paginado .paginador__flujo :is(.rit-columnas, .rit-indice) { columns: auto !important; column-count: auto !important; }

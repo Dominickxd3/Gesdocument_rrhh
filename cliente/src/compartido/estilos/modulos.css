@@ -336,3 +336,23 @@ span.doc-firma-trabajador svg { display: block; width: 100%; height: auto; }
 @media print {
   .doc-marca-agua.es-propia img { opacity: 0.45; }
 }
+
+/* Marca de agua en pantalla: anclada a cada hoja, como en Word. No se mueve al desplazarse ni cruza el
+   espacio entre hojas; en hojas largas se repite a lo largo. La impresión sigue con su regla de arriba. */
+@media screen {
+  .doc-hoja.doc-legal { overflow: hidden; }
+  .doc-marca-agua,
+  .doc-marca-agua.es-propia {
+    position: absolute;
+    inset: 24px 0;
+    top: 24px;
+    height: auto;
+    background-image: var(--marca-agua);
+    background-position: center;
+    background-repeat: no-repeat space;
+    background-size: min(380px, 80%) auto;
+    opacity: 0.12;
+  }
+  .doc-marca-agua.es-propia { background-size: min(580px, 92%) auto; opacity: 0.4; }
+  .doc-marca-agua img { display: none; }
+}

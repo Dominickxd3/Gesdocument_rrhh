@@ -242,7 +242,6 @@ function MiExpediente() {
   const [observando, setObservando] = useState<Documento | null>(null);
 
   const mios = documentos.filter((d) => d.dni === usuario.dni && habilitadoParaTrabajador(d));
-  const porFirmar = mios.filter((d) => d.estado === 'pendiente_firma');
   const detalle = mios.find((d) => d.id === idDetalle) ?? null;
 
   return (
@@ -250,16 +249,6 @@ function MiExpediente() {
       <header className="pp-encabezado">
         <h1>Documentos laborales</h1>
       </header>
-
-      {porFirmar.length > 0 && (
-        <button type="button" className="dm-pendiente-trabajador" onClick={() => setIdDetalle(porFirmar[0].id)}>
-          <i className="pi pi-pencil" aria-hidden="true" />
-          <span>
-            Tienes {porFirmar.length} {porFirmar.length === 1 ? 'documento' : 'documentos'} por firmar.
-          </span>
-          <i className="pi pi-angle-right" aria-hidden="true" />
-        </button>
-      )}
 
       <ExpedienteTrabajador
         ficha={ficha ?? { nombre: usuario.nombre, dni: usuario.dni ?? '—', cargo: usuario.cargo, area: '—' }}

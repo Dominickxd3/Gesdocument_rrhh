@@ -7,11 +7,12 @@ import { BotonVolver } from '@/compartido/componentes/BotonVolver';
 import { hoyIso } from '@/compartido/almacen/crearAlmacen';
 import '@/compartido/estilos/listados';
 import { useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
-import { contratoEjemplo, corregirDocumento, crearDocumento, enviarAFirma, useDocumentos } from '../aplicacion/almacenDocumentos';
+import { contratoEjemplo, corregirDocumento, crearDocumento, eliminarDocumento, enviarAFirma, retirarDocumento, useDocumentos } from '../aplicacion/almacenDocumentos';
 import type { TipoDocumento } from '../dominio/documento';
 import { ExpedienteTrabajador } from '../componentes/ExpedienteTrabajador';
 import { VentanaDocumento } from '../componentes/VentanaDocumento';
 import { VentanaNuevoDocumento } from '../componentes/VentanaNuevoDocumento';
+import { VentanaCorregirDocumento, type AccionCorreccion } from '../componentes/VentanaCorregirDocumento';
 
 /** Inicio del contrato: la fecha de ingreso si es de los últimos 30 días; si no, hoy. */
 function inicioContrato(fechaIngreso: string) {
@@ -29,6 +30,7 @@ export function PaginaExpediente() {
   const aviso = useAviso();
   const [idDetalle, setIdDetalle] = useState<string | null>(null);
   const [nuevo, setNuevo] = useState<{ tipo?: TipoDocumento } | null>(null);
+  const [gestion, setGestion] = useState<AccionCorreccion | null>(null);
 
   if (!trabajador) return <Navigate to="/documentos" replace />;
 
@@ -80,9 +82,29 @@ export function PaginaExpediente() {
           enviarAFirma(d, usuario.nombre);
           avisar('Documento enviado', 'El trabajador lo verá en "Mi expediente".');
         }}
-        alCorregir={(d, archivo) => {
-          corregirDocumento(d, usuario.nombre, archivo);
-          avisar('Corrección enviada', 'El documento volvió a firma.');
+        alGestionar={(_, accion) => setGestion(accion)}
+      />
+
+      <VentanaCorregirDocumento
+        documento={gestion ? detalle : null}
+        accion={gestion}
+        alCerrar={() => setGestion(null)}
+        alCorregir={(d, c) => {
+          const borrador = d.estado === 'preparacion';
+          corregirDocumento(d, usuario.nombre, c);
+          setGestion(null);
+          avisar(borrador ? 'Cambios guardados' : 'Corrección enviada', borrador ? 'El documento sigue en preparación.' : 'El trabajador verá la versión corregida para firmar.');
+        }}
+        alRetirar={(d, motivo) => {
+          retirarDocumento(d, usuario.nombre, motivo);
+          setGestion(null);
+          avisar('Envío retirado', 'El trabajador ya no lo ve. Quedó en preparación.');
+        }}
+        alEliminar={(d) => {
+          eliminarDocumento(d);
+          setGestion(null);
+          setIdDetalle(null);
+          avisar('Borrador eliminado');
         }}
       />
 

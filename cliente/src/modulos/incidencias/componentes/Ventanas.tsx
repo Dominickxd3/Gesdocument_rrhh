@@ -17,6 +17,8 @@ import { buscarTrabajador } from '@/modulos/trabajadores/aplicacion/almacenTraba
 import { TEXTO_ACTUACION, infoEstado, type Incidencia } from '../dominio/incidencia';
 import { MODELOS_IMPUTACION, buscarModelo, hechosDeModelo, type IdModelo } from '../dominio/modelosImputacion';
 import { HojaCartaImputacion } from './HojaCartaImputacion';
+import { MarcaAgua } from '@/modulos/documentos/componentes/VistaDocumento';
+import { BarraPaginas, HojaPaginada, usePaginador } from '@/modulos/documentos/componentes/PaginadorDocumento';
 
 /** Documento del memorándum (vista previa e impresión). */
 export function VistaMemorandum({
@@ -37,6 +39,9 @@ export function VistaMemorandum({
   const control = useControlFirma();
   const { borrar } = control;
   const [zoom, setZoom] = useState(1);
+  // Lectura página por página, como los demás documentos (al firmar se ve de corrido).
+  const paginado = visible && !!i?.memorandum && !firmando;
+  const paginas = usePaginador(paginado, visor, i?.id);
   useEffect(() => {
     if (visible) {
       borrar();
@@ -63,7 +68,7 @@ export function VistaMemorandum({
               onClick={() => void guardarComoPdf(visor.current, nombreArchivo('Memorándum', `N° ${String(i.numero).padStart(4, '0')}`, i.trabajador))}
             />
           )}
-          <span className="pp-espaciador" />
+          {paginado ? <BarraPaginas pagina={paginas.pagina} total={paginas.total} ir={paginas.ir} /> : <span className="pp-espaciador" />}
           {firmando ? (
             <Button label="Cancelar" text onClick={alCerrar} />
           ) : (
@@ -73,7 +78,8 @@ export function VistaMemorandum({
       }
     >
       {i?.memorandum && (
-        <div className="dm-visor" style={{ zoom }} ref={visor}>
+        <div className={`dm-visor${paginado ? ' es-paginado' : ''}`} style={{ zoom, ...paginas.estilo }} ref={visor}>
+          <HojaPaginada activo={paginado} marca={<MarcaAgua />} alDeslizar={(paso) => paginas.ir(paginas.pagina + paso)}>
           <HojaCartaImputacion
             modelo={i.memorandum.modelo}
             trabajador={i.trabajador}
@@ -94,6 +100,7 @@ export function VistaMemorandum({
               )
             }
           />
+          </HojaPaginada>
         </div>
       )}
       {firmando && i?.memorandum && (

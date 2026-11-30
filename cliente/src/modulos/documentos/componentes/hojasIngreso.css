@@ -177,3 +177,50 @@
 /* En pantalla se lee de corrido (una columna); al imprimir, dos columnas por hoja como el original. */
 .rit-columnas { columns: 1; max-width: 760px; margin: 0 auto; }
 @media print { .rit-columnas { columns: 2; max-width: none; } }
+
+/* ---------- Documentos en celular (pantallas angostas, no afecta la impresión) ---------- */
+@media screen and (max-width: 640px) {
+  /* El justificado deja huecos grandes en líneas cortas: en el celular el texto va alineado a la izquierda. */
+  .ing-hoja, .doc-legal { text-align: left; overflow-wrap: break-word; }
+  .ing-hoja { font-size: 13.5px; }
+  .ing-hoja.es-compacta { font-size: 12.5px; }
+  .ing-hoja h3 { font-size: 15px; }
+
+  /* Sangrías de listas más cortas para ganar ancho. */
+  .ing-sangria { padding-left: 12px; }
+  .ing-sangria-2 { padding-left: 16px; }
+  .ing-vinetas, .ing-vinetas.es-pegada { padding-left: 20px; }
+  .ing-cuadrados { padding-left: 16px; }
+  .ing-rombos { padding-left: 18px; }
+  .ing-numerada { padding-left: 22px; }
+  .ing-numerada li { padding-left: 4px; }
+  .doc-legal__items { padding-left: 18px; }
+
+  /* Encabezado del formato (logo | título | código…): más compacto. */
+  .ing-formato { margin-bottom: 16px; font-size: 11px; }
+  .ing-formato td { padding: 2px 4px; }
+  .ing-formato__logo { width: 58px; }
+  .ing-formato__logo img { width: 44px; }
+  .ing-formato__titulo, .ing-formato__titulo .es-normal { font-size: 13px; }
+  .ing-formato td:last-child { width: 96px; font-size: 10.5px; overflow-wrap: anywhere; }
+
+  .ing-logo { width: 64px; margin: -4px 0 12px; }
+  .ing-pie { font-size: 9.5px; }
+
+  /* Firmas: una debajo de otra y a lo ancho disponible. */
+  .ing-firma { width: min(240px, 100%); }
+  .doc-firmas { grid-template-columns: 1fr; justify-items: center; gap: 28px; }
+  .doc-firmas__parte { width: min(260px, 100%); }
+  .doc-firmas__espacio img.doc-firma-empresa { max-width: 200px; }
+
+  /* Reglamento Interno */
+  .rit-portada { min-height: 360px; }
+}
+
+/* Celulares muy angostos (≤ 360 px) */
+@media screen and (max-width: 360px) {
+  .ing-hoja { padding: 18px 12px; font-size: 13px; }
+  .ing-formato td:last-child { width: 84px; }
+  .ing-cuadras { column-gap: 8px; row-gap: 18px; }
+  .ing-cuadras span { height: 48px; }
+}

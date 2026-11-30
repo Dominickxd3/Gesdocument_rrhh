@@ -176,13 +176,32 @@ export const enviarAFirma = (d: Documento, usuario: string) => actualizar(d.id, 
 export const observarDocumento = (d: Documento, nota: string, usuario: string) =>
   actualizar(d.id, { accion: 'observado', usuario, nota }, () => ({ estado: 'observado' }));
 
-/** CUS47: RR. HH. corrige; se crea una nueva versión y vuelve a firma. */
-export const corregirDocumento = (d: Documento, usuario: string, archivo?: string) =>
-  actualizar(d.id, { accion: 'corregido', usuario, nota: archivo ? `Nueva versión: ${archivo}` : undefined }, (x) => ({
-    version: x.version + 1,
-    estado: 'pendiente_firma',
-    origen: archivo ? { tipo: 'archivo', nombre: archivo } : x.origen,
+/** Cómo se corrige un documento: con otro archivo, con los datos del contrato editados o regenerándolo de la plantilla. */
+export interface Correccion {
+  motivo: string;
+  archivo?: string;
+  contrato?: DatosContrato;
+}
+
+/**
+ * CUS47: RR. HH. corrige un documento que aún no se firma (observado, pendiente de firma o en preparación).
+ * Si ya se había enviado, queda como versión nueva y vuelve a firma; si era un borrador, sigue en preparación.
+ */
+export const corregirDocumento = (d: Documento, usuario: string, c: Correccion) =>
+  actualizar(d.id, { accion: 'corregido', usuario, nota: [c.motivo.trim(), c.archivo && `Archivo: ${c.archivo}`].filter(Boolean).join(' · ') || undefined }, (x) => ({
+    version: x.estado === 'preparacion' ? x.version : x.version + 1,
+    estado: x.estado === 'preparacion' ? 'preparacion' : 'pendiente_firma',
+    origen: c.archivo ? { tipo: 'archivo', nombre: c.archivo } : c.contrato ? { tipo: 'plantilla' } : x.origen,
+    contrato: c.contrato ?? x.contrato,
   }));
+
+/** RR. HH. retira un envío equivocado: el trabajador deja de verlo y vuelve a preparación. */
+export const retirarDocumento = (d: Documento, usuario: string, motivo: string) =>
+  actualizar(d.id, { accion: 'retirado', usuario, nota: motivo.trim() || undefined }, () => ({ estado: 'preparacion' }));
+
+/** Elimina un borrador (solo en preparación: lo firmado o enviado queda en el historial). */
+export const eliminarDocumento = (d: Documento) =>
+  almacenDocumentos.escribir((lista) => lista.filter((x) => x.id !== d.id || x.estado !== 'preparacion'));
 
 /** CUS48: firma electrónica del trabajador. */
 export const firmarDocumento = (d: Documento, usuario: string, firmaImagen: string, croquis?: CroquisFirmado) =>
