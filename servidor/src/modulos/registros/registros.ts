@@ -35,8 +35,8 @@ interface Fila {
 export class RepositorioRegistrosSql<T> implements RepositorioRegistros<T> {
   constructor(
     private readonly bd: ServicioBaseDatos,
-    /** Tabla fija del código (gd.DescansoMedico, gd.Incidencia); nunca viene del usuario. */
-    private readonly tabla: 'gd.DescansoMedico' | 'gd.Incidencia',
+    /** Tabla fija del código; nunca viene del usuario. */
+    private readonly tabla: 'gd.DescansoMedicoPlataforma' | 'gd.IncidenciaPlataforma',
     private readonly script: string,
   ) {}
 

@@ -35,7 +35,7 @@ export class ControladorIncidencias {
     {
       provide: REPOSITORIO_INCIDENCIAS,
       inject: [ServicioBaseDatos],
-      useFactory: (bd: ServicioBaseDatos) => new RepositorioRegistrosSql(bd, 'gd.Incidencia', '18_descansos_incidencias.sql'),
+      useFactory: (bd: ServicioBaseDatos) => new RepositorioRegistrosSql(bd, 'gd.IncidenciaPlataforma', '21_registros_plataforma.sql'),
     },
   ],
 })

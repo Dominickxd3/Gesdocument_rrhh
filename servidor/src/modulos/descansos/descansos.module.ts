@@ -36,7 +36,7 @@ export class ControladorDescansos {
     {
       provide: REPOSITORIO_DESCANSOS,
       inject: [ServicioBaseDatos],
-      useFactory: (bd: ServicioBaseDatos) => new RepositorioRegistrosSql(bd, 'gd.DescansoMedico', '18_descansos_incidencias.sql'),
+      useFactory: (bd: ServicioBaseDatos) => new RepositorioRegistrosSql(bd, 'gd.DescansoMedicoPlataforma', '21_registros_plataforma.sql'),
     },
   ],
 })
