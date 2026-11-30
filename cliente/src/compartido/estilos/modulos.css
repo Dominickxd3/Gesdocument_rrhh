@@ -363,3 +363,7 @@ span.doc-firma-trabajador svg { display: block; width: 100%; height: auto; }
 .tr-por-completar { color: var(--color-texto-secundario, #6b7280); font-style: italic; }
 .tr-aviso-prueba > span { flex: 1; }
 .tr-aviso-prueba .tr-aviso-prueba__boton { margin: -4px -6px -4px 0; flex: none; color: #92400e; }
+
+/* Atajo del calendario: ver todo el mes que se está mirando. */
+.filtro-fechas__mes { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--color-borde, #e5e7eb); border-radius: 8px; background: #fff; color: var(--color-texto, #111827); font: inherit; font-weight: 600; cursor: pointer; }
+.filtro-fechas__mes:hover { background: #f3f4f6; }

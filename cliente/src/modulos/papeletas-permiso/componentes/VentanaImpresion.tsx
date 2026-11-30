@@ -29,7 +29,7 @@ function fechaCorta(valor: string) {
 const horaLarga = (hora: string) => `${hora}:00`;
 
 function tiempoLargo(minutos: number | null) {
-  if (minutos === null) return '';
+  if (minutos === null) return 'No especificado';
   return `${dd(Math.floor(minutos / 60))}:${dd(minutos % 60)}:00`;
 }
 
@@ -46,11 +46,11 @@ export function CopiaPapeleta({ p, copia, controlFirma }: { p: Papeleta; copia: 
     ['Cargo:', p.trabajador.cargo],
     ['Area:', p.trabajador.area],
     ['Motivo del permiso:', p.motivo.toUpperCase()],
-    ['A considerar:', p.tipo ? etiquetaTipo(p.tipo) : ''],
+    ['A considerar:', p.consideracion || (p.tipo ? etiquetaTipo(p.tipo) : '')],
   ];
 
   return (
-    <section className="pp-copia">
+    <section className="pp-copia" data-archivo-categoria="papeletas" data-archivo-id={p.id} data-archivo-dni={p.trabajador.dni}>
       <div className="pp-copia__izquierda">
         <h2 className="pp-copia__titulo">PAPELETA DE PERMISO N° {String(p.numero).padStart(4, '0')}</h2>
         <dl className="pp-copia__datos">
@@ -83,7 +83,7 @@ export function CopiaPapeleta({ p, copia, controlFirma }: { p: Papeleta; copia: 
         </div>
         <div className="pp-copia__hora">
           <strong>Tiempo:</strong>
-          <span className="pp-copia__caja">{tiempoLargo(duracionMinutos(p.salida, p.retorno))}</span>
+          <span className="pp-copia__caja">{p.tiempo || tiempoLargo(duracionMinutos(p.salida, p.retorno))}</span>
         </div>
         <span className="pp-copia__tipo-copia">{copia}</span>
       </div>
@@ -132,7 +132,7 @@ export function VentanaImpresion({ papeleta: p, alCerrar }: Propiedades) {
   const descargar = async () => {
     if (!p) return;
     setDescargando(true);
-    await guardarComoPdf(hoja.current, nombreArchivo('Papeleta', `N° ${String(p.numero).padStart(4, '0')}`, p.trabajador.nombre));
+    await guardarComoPdf(hoja.current, nombreArchivo('Papeleta', `N° ${String(p.numero).padStart(4, '0')}`, p.trabajador.nombre), { ajustarAlTamano: true });
     setDescargando(false);
   };
 

@@ -206,3 +206,6 @@
   .dm-periodo-reconocido > div { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .dm-periodo-reconocido__dias { grid-column: 1 / -1; }
 }
+
+/* Qué debe tener cada sustento y por qué se pide en este caso. */
+.dm-sustento-ayuda { display: block; margin: 2px 0 4px; color: var(--pp-gris-500, #6b7280); font-size: 0.8rem; line-height: 1.35; }

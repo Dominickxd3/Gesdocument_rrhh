@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
-import { SUSTENTOS, diasPeriodo, etiquetaTipo, fechaCorta, type Descanso, type TipoSustento } from '../dominio/descanso';
+import { sustentosCompletos, sustentosPara, diasPeriodo, etiquetaTipo, fechaCorta, type Descanso, type TipoSustento } from '../dominio/descanso';
 import { guardarArchivo, ultimaObservacion, ultimaResolucion } from '../aplicacion/almacenDescansos';
 import { VentanaDocumento } from './VentanaDocumento';
 
@@ -161,7 +161,7 @@ export function VentanaMiDescanso({ descanso: d, alCerrar, alEnviar }: Propiedad
         <section>
           <h3 className="pp-panel__subtitulo">Mis documentos</h3>
           <ul className="dm-sustentos">
-            {SUSTENTOS.map((s) => {
+            {sustentosPara(d.tipo, diasPeriodo(d.inicio, d.fin)).map((s) => {
               const archivo = sustentos[s.tipo];
               return (
                 <li key={s.tipo} className={archivo ? 'es-recibido' : ''}>
@@ -171,6 +171,7 @@ export function VentanaMiDescanso({ descanso: d, alCerrar, alEnviar }: Propiedad
                       {s.etiqueta}
                       {s.obligatorio && <span className="dm-obligatorio"> · obligatorio</span>}
                     </strong>
+                    {!archivo && <small className="dm-sustento-ayuda">{[s.motivo, s.ayuda].filter(Boolean).join(' ')}</small>}
                     <small>{archivo ?? 'No presentado'}</small>
                   </div>
                   {d.sustentos[s.tipo] && <Button label="Ver" icon="pi pi-eye" text size="small" onClick={() => setVerTipo(s.tipo)} />}
@@ -204,8 +205,8 @@ export function VentanaMiDescanso({ descanso: d, alCerrar, alEnviar }: Propiedad
               label={d.estado === 'observado' ? 'Enviar documentos corregidos' : 'Enviar a RR. HH.'}
               icon="pi pi-send"
               className="pp-boton-principal dm-boton-ancho"
-              disabled={!sustentos.certificado || Object.keys(nuevos).length === 0}
-              tooltip={!sustentos.certificado ? 'Adjunta tu certificado médico o CITT' : undefined}
+              disabled={!sustentosCompletos({ ...d, sustentos }) || Object.keys(nuevos).length === 0}
+              tooltip={!sustentosCompletos({ ...d, sustentos }) ? 'Adjunta los documentos obligatorios de tu caso' : undefined}
               tooltipOptions={{ showOnDisabled: true, position: 'top' }}
               onClick={() => alEnviar(d, nuevos)}
             />

@@ -7,6 +7,10 @@ import { PaginaMisPapeletas } from './PaginaMisPapeletas';
 import { Button } from 'primereact/button';
 import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
 import { usePapeletas } from '../aplicacion/usePapeletas';
+import { cargarPapeletas, useOrigenPapeletas } from '../aplicacion/almacenPapeletas';
+import { AvisoDatosPrueba } from '@/compartido/componentes/AvisoDatosPrueba';
+import { notificar } from '@/compartido/notificaciones/notificaciones';
+import { nombreLegible } from '@/modulos/trabajadores/dominio/trabajador';
 import { AREAS } from '../infraestructura/datosPrueba';
 import type { DatosPapeleta, Papeleta } from '../dominio/papeleta';
 import { BarraFiltros } from '../componentes/BarraFiltros';
@@ -23,9 +27,20 @@ export function PaginaPapeletasPermiso() {
   return esGestor(usuario) ? <PapeletasRrhh /> : <PaginaMisPapeletas />;
 }
 
-/** Prototipo de diseño (media fidelidad). Datos ficticios en memoria. */
+/**
+ * RR. HH.: papeletas reales del sistema de papeletas actual (si el servidor responde) o de prueba.
+ * Con papeletas reales no se registran ni editan aquí (eso sigue en el sistema actual): se aprueban, rechazan o anulan.
+ */
 function PapeletasRrhh() {
-  const pp = usePapeletas();
+  const usuario = useUsuarioActual();
+  const pp = usePapeletas(nombreLegible(usuario.nombre));
+  const { origen, error } = useOrigenPapeletas();
+  const reales = origen === 'real';
+  // Con datos reales, las áreas son las que traen las papeletas.
+  const areas = useMemo(
+    () => (reales ? [...new Set(pp.papeletas.map((p) => p.trabajador.area).filter(Boolean))].sort() : AREAS),
+    [reales, pp.papeletas],
+  );
   const aviso = useAviso();
 
   const [idDetalle, setIdDetalle] = useState<string | null>(null);
@@ -39,15 +54,29 @@ function PapeletasRrhh() {
   const avisar = (summary: string, detail?: string, severity: 'success' | 'info' = 'success') =>
     aviso.current?.show({ severity, summary, detail, life: 3000 });
 
-  const aprobar = (lista: Papeleta[]) => {
-    pp.aprobar(lista.map((p) => p.id));
-    avisar(lista.length === 1 ? `Papeleta N° ${numeroPapeleta(lista[0].numero)} aprobada` : `${lista.length} papeletas aprobadas`);
+  /** Ejecuta la acción y avisa solo si el servidor la guardó; si falla, muestra el motivo. */
+  const ejecutar = async (accion: () => Promise<void>, alTerminar: () => void) => {
+    try {
+      await accion();
+      alTerminar();
+    } catch (e) {
+      notificar.error('No se pudo guardar', (e as Error).message);
+    }
   };
 
+  const aprobar = (lista: Papeleta[]) =>
+    ejecutar(
+      () => pp.aprobar(lista.map((p) => p.id)),
+      () => avisar(lista.length === 1 ? `Papeleta N° ${numeroPapeleta(lista[0].numero)} aprobada` : `${lista.length} papeletas aprobadas`),
+    );
+
   const rechazar = (motivo: string) => {
-    pp.rechazar(aRechazar.map((p) => p.id), motivo);
-    avisar(aRechazar.length === 1 ? `Papeleta N° ${numeroPapeleta(aRechazar[0].numero)} rechazada` : `${aRechazar.length} papeletas rechazadas`, motivo);
+    const lista = aRechazar;
     setARechazar([]);
+    return ejecutar(
+      () => pp.rechazar(lista.map((p) => p.id), motivo),
+      () => avisar(lista.length === 1 ? `Papeleta N° ${numeroPapeleta(lista[0].numero)} rechazada` : `${lista.length} papeletas rechazadas`, motivo),
+    );
   };
 
   const anular = (p: Papeleta) =>
@@ -59,16 +88,15 @@ function PapeletasRrhh() {
       rejectLabel: 'Cancelar',
       acceptClassName: 'pp-boton-rechazar-lleno',
       rejectClassName: 'p-button-text',
-      accept: () => {
-        pp.anular(p.id);
-        avisar(`Papeleta N° ${numeroPapeleta(p.numero)} anulada`, undefined, 'info');
-      },
+      accept: () => void ejecutar(() => pp.anular(p.id), () => avisar(`Papeleta N° ${numeroPapeleta(p.numero)} anulada`, undefined, 'info')),
     });
 
-  const guardar = (datos: DatosPapeleta) => {
-    const numero = pp.guardar(datos, formulario.papeleta?.id);
+  const guardar = async (datos: DatosPapeleta) => {
+    try {
+    const numero = await pp.guardar(datos, formulario.papeleta?.id);
     setFormulario({ visible: false, papeleta: null });
     avisar(formulario.papeleta ? `Papeleta N° ${numeroPapeleta(numero)} actualizada` : `Papeleta N° ${numeroPapeleta(numero)} registrada`, 'Queda pendiente de aprobación.');
+    } catch(e) { notificar.error('No se pudo guardar',(e as Error).message); }
   };
 
   return (
@@ -81,11 +109,15 @@ function PapeletasRrhh() {
         </div>
         <div className="pp-encabezado__acciones">
           <Button label="Exportar" icon="pi pi-download" outlined className="pp-boton-secundario" onClick={() => avisar('Exportación simulada', 'En producción descargará un Excel con los filtros actuales.', 'info')} />
-          <Button label="Nueva papeleta" icon="pi pi-plus" className="pp-boton-principal" onClick={() => setFormulario({ visible: true, papeleta: null })} />
+          {(
+            <Button label="Nueva papeleta" icon="pi pi-plus" className="pp-boton-principal" onClick={() => setFormulario({ visible: true, papeleta: null })} />
+          )}
         </div>
       </header>
 
-      <BarraFiltros filtros={pp.filtros} areas={AREAS} conteo={pp.conteoEstados} alCambiar={pp.actualizarFiltros} />
+      {!reales && <AvisoDatosPrueba que="papeletas" error={error} alReintentar={() => void cargarPapeletas()} />}
+
+      <BarraFiltros filtros={pp.filtros} areas={areas} conteo={pp.conteoEstados} alCambiar={pp.actualizarFiltros} />
 
       <TablaPapeletas
         papeletas={pp.visibles}
@@ -111,12 +143,11 @@ function PapeletasRrhh() {
         alCerrar={() => setIdDetalle(null)}
         alAprobar={(p) => aprobar([p])}
         alRechazar={(p) => setARechazar([p])}
-        alEditar={(p) => setFormulario({ visible: true, papeleta: p })}
+        alEditar={reales ? undefined : (p) => setFormulario({ visible: true, papeleta: p })}
         alAnular={anular}
-        alRestaurar={(p) => {
-          pp.restaurar(p.id);
-          avisar(`Papeleta N° ${numeroPapeleta(p.numero)} restaurada`, 'Volvió a pendiente.', 'info');
-        }}
+        alRestaurar={(p) =>
+          void ejecutar(() => pp.restaurar(p.id), () => avisar(`Papeleta N° ${numeroPapeleta(p.numero)} restaurada`, 'Volvió a su estado original.', 'info'))
+        }
         alImprimir={setAImprimir}
       />
 

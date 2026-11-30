@@ -356,9 +356,10 @@ WHERE a.emp_codigo = ''{EMP}'' AND a.id_remune = {REM} AND a.rem_anomes = ''{AM}
              N'{REM}', CAST(@IdRemuneracion AS nvarchar(10))), N'{AM}', @AnoMes), N'{CO}', @Correlativo);
     SET @sql = N'INSERT INTO #Periodo SELECT * FROM OPENQUERY(' + QUOTENAME(@ls) + N', ''' + REPLACE(@q, N'''', N'''''') + N''')';
     EXEC (@sql);
-    IF (SELECT COUNT(*) FROM #Periodo WHERE st_anulado = '0') <> 1
-      THROW 50021, 'El periodo no existe en el ERP, está anulado o está repetido.', 1;
-    SELECT @periodo = id_periodo FROM #Periodo WHERE st_anulado = '0';
+    -- En MA002101, st_anulado = '1' marca la planilla CERRADA (no anulada): los meses pasados se cargan igual.
+    IF (SELECT COUNT(*) FROM #Periodo) <> 1
+      THROW 50021, 'El periodo no existe en el ERP o está repetido.', 1;
+    SELECT @periodo = id_periodo FROM #Periodo;
 
     /* 2. Boletas calculadas por el ERP (rpt_BolePagoPlame solo lee; es lo mismo que usa BoletaRRHH) */
     CREATE TABLE #Boleta (
@@ -395,9 +396,9 @@ WHERE a.emp_codigo = ''{EMP}'' AND a.id_remune = {REM} AND a.rem_anomes = ''{AM}
 
       IF EXISTS (SELECT 1 FROM gd.PlanillaPeriodo WHERE IdPeriodoERP = @periodo)
         UPDATE gd.PlanillaPeriodo
-        SET TipoRemuneracion = (SELECT rem_descri FROM #Periodo WHERE st_anulado = '0'),
-            FechaInicio = (SELECT TRY_CONVERT(date, NULLIF(rem_fecini, ''), 112) FROM #Periodo WHERE st_anulado = '0'),
-            FechaFin = (SELECT TRY_CONVERT(date, NULLIF(rem_fecfin, ''), 112) FROM #Periodo WHERE st_anulado = '0'),
+        SET TipoRemuneracion = (SELECT rem_descri FROM #Periodo),
+            FechaInicio = (SELECT TRY_CONVERT(date, NULLIF(rem_fecini, ''), 112) FROM #Periodo),
+            FechaFin = (SELECT TRY_CONVERT(date, NULLIF(rem_fecfin, ''), 112) FROM #Periodo),
             Trabajadores = @trab, Lineas = @filas, CargadoPor = SUSER_SNAME(), FechaCarga = SYSDATETIME(), IdEjecucion = @id
         WHERE IdPeriodoERP = @periodo;
       ELSE
@@ -406,7 +407,7 @@ WHERE a.emp_codigo = ''{EMP}'' AND a.id_remune = {REM} AND a.rem_anomes = ''{AM}
         SELECT @periodo, @emp, @IdRemuneracion, rem_descri, @AnoMes, @Correlativo,
                TRY_CONVERT(date, NULLIF(rem_fecini, ''), 112), TRY_CONVERT(date, NULLIF(rem_fecfin, ''), 112),
                @trab, @filas, SUSER_SNAME(), SYSDATETIME(), @id
-        FROM #Periodo WHERE st_anulado = '0';
+        FROM #Periodo;
 
       INSERT INTO gd.PlanillaTrabajador (IdPeriodoERP, Dni, IdTrabajadorERP, Trabajador, Cargo, TipoTrabajador, RegimenPensionario, Cuspp,
                                          CentroCosto, FechaIngreso, FechaCese, SueldoBasico, SueldoBasicoFamiliar, DiasLaborados,

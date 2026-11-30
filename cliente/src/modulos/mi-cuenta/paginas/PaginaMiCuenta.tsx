@@ -6,7 +6,10 @@ import { InputText } from 'primereact/inputtext';
 import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
 import { NOMBRE_ROL, obtenerIniciales, rutaInicialPara } from '@/compartido/sesion/tipos';
 import { BotonVolver } from '@/compartido/componentes/BotonVolver';
-import { actualizarContacto, useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
+import { actualizarContacto, registrarMiDomicilio, useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
+import { DEPARTAMENTOS_PERU, armarDomicilio, faltaEnDomicilio, tieneDomicilio, type PartesDomicilio } from '@/modulos/trabajadores/dominio/trabajador';
+import { Dropdown } from 'primereact/dropdown';
+import { InputTextarea } from 'primereact/inputtextarea';
 import { nombreLegible } from '@/modulos/trabajadores/dominio/trabajador';
 import './miCuenta.css';
 
@@ -26,6 +29,28 @@ export function PaginaMiCuenta() {
   const [correo, setCorreo] = useState(ficha?.correo ?? '');
   const [telefono, setTelefono] = useState(ficha?.telefono ?? '');
   const [intentado, setIntentado] = useState(false);
+  // Domicilio: el colaborador lo registra una vez; después lo cambia RR. HH.
+  const [partes, setPartes] = useState<PartesDomicilio>({ direccion: '', distrito: '', provincia: '', departamento: '' });
+  const faltan = faltaEnDomicilio(partes);
+  const cambiarParte = (c: Partial<PartesDomicilio>) => setPartes((p) => ({ ...p, ...c }));
+  const [guardandoDomicilio, setGuardandoDomicilio] = useState(false);
+  const guardarDomicilio = async () => {
+    if (!ficha || faltan.length) return;
+    setGuardandoDomicilio(true);
+    try {
+      await registrarMiDomicilio(ficha.dni, armarDomicilio(partes));
+      aviso.current?.show({ severity: 'success', summary: 'Domicilio registrado', detail: 'Se usará en tu contrato y tu declaración jurada de domicilio.', life: 3500 });
+    } catch (e) {
+      aviso.current?.show({ severity: 'error', summary: 'No se guardó tu domicilio', detail: (e as Error).message, life: 6000 });
+    } finally {
+      setGuardandoDomicilio(false);
+    }
+  };
+
+  // Desde el aviso del Inicio («Registra tu domicilio») se llega directo a ese bloque.
+  useEffect(() => {
+    if (window.location.hash === '#domicilio') document.getElementById('domicilio')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [ficha?.dni]);
 
   useEffect(() => {
     setCorreo(ficha?.correo ?? '');
@@ -86,6 +111,72 @@ export function PaginaMiCuenta() {
             Estos datos los registra RR. HH. Si alguno está mal, comunícate con Gestión Humana.
           </p>
         </div>
+
+        {ficha && (
+          <div className="tarjeta-mi-cuenta__bloque" id="domicilio">
+            <h2>Domicilio</h2>
+            {tieneDomicilio(ficha) ? (
+              <>
+                <p className="tarjeta-mi-cuenta__domicilio">{ficha.domicilio}</p>
+                <p className="tarjeta-mi-cuenta__nota">
+                  <i className="pi pi-lock" aria-hidden="true" />
+                  Si te mudaste o está mal, comunícate con Gestión Humana para cambiarlo.
+                </p>
+              </>
+            ) : (
+              <form
+                className="tarjeta-mi-cuenta__formulario"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void guardarDomicilio();
+                }}
+              >
+                <p className="tarjeta-mi-cuenta__aviso">
+                  <i className="pi pi-map-marker" aria-hidden="true" />
+                  Aún no tenemos tu domicilio. Escríbelo tal como figura donde vives: se usará en tu contrato y en tu declaración jurada de domicilio.
+                </p>
+                <label className="tarjeta-mi-cuenta__campo">
+                  <span>Departamento</span>
+                  <Dropdown
+                    value={partes.departamento || null}
+                    options={DEPARTAMENTOS_PERU}
+                    onChange={(e) => cambiarParte({ departamento: e.value ?? '' })}
+                    placeholder="Elige tu departamento"
+                    filter
+                  />
+                </label>
+                <label className="tarjeta-mi-cuenta__campo">
+                  <span>Provincia</span>
+                  <InputText value={partes.provincia} onChange={(e) => cambiarParte({ provincia: e.target.value })} placeholder="Ej.: Lima" />
+                </label>
+                <label className="tarjeta-mi-cuenta__campo">
+                  <span>Distrito</span>
+                  <InputText value={partes.distrito} onChange={(e) => cambiarParte({ distrito: e.target.value })} placeholder="Ej.: Los Olivos" />
+                </label>
+                <label className="tarjeta-mi-cuenta__campo">
+                  <span>Dirección</span>
+                  <InputTextarea
+                    value={partes.direccion}
+                    onChange={(e) => cambiarParte({ direccion: e.target.value })}
+                    rows={2}
+                    autoResize
+                    placeholder="Ej.: Av. Las Palmeras 1234, Urb. El Trébol"
+                  />
+                  <small>Calle o avenida, número (o manzana y lote) y urbanización. Sin el distrito: va arriba.</small>
+                </label>
+                {faltan.length === 0 && (
+                  <p className="tarjeta-mi-cuenta__nota">
+                    <i className="pi pi-eye" aria-hidden="true" />
+                    Así quedará: <strong>{armarDomicilio(partes)}</strong>
+                  </p>
+                )}
+                <div className="tarjeta-mi-cuenta__acciones">
+                  <Button type="submit" label="Guardar domicilio" icon="pi pi-check" className="boton-guardar-perfil" disabled={faltan.length > 0} loading={guardandoDomicilio} />
+                </div>
+              </form>
+            )}
+          </div>
+        )}
 
         <div className="tarjeta-mi-cuenta__bloque">
           <h2>Datos personales</h2>

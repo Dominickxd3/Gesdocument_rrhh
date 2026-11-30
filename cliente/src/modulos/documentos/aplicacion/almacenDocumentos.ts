@@ -1,123 +1,13 @@
-import { ahoraIso, crearAleatorio, crearAlmacen, haceDias } from '@/compartido/almacen/crearAlmacen';
-import { almacenTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
-import { nombreLegible, type Trabajador } from '@/modulos/trabajadores/dominio/trabajador';
-import { clausulasSugeridas, esCargoVentas, type DatosAdenda } from '../dominio/plantillaAdenda';
+import { ahoraIso, crearAlmacen } from '@/compartido/almacen/crearAlmacen';
+import { leerArchivoParaServidor } from '@/compartido/componentes/BotonArchivo';
+import { pedir } from '@/compartido/api/pedir';
+import { leerSesion } from '@/compartido/sesion/almacenSesion';
+import { type Trabajador } from '@/modulos/trabajadores/dominio/trabajador';
+import { adendaObligacionesPara, clausulasSugeridas, esCargoVentas, type DatosAdenda } from '../dominio/plantillaAdenda';
 import { calcularHasta, esCargoConfianza, funcionesSugeridas, type DatosContrato } from '../dominio/plantillaContrato';
-import { CUENTA_DORTIZ } from '@/modulos/autenticacion/infraestructura/cuentaDortiz';
-import { TIPOS_DOCUMENTO, TIPOS_REQUERIDOS, type CroquisFirmado, type Documento, type EstadoDocumento, type EventoDocumento, type TipoDocumento, type TipoIngreso } from '../dominio/documento';
-
-const RRHH = ['María Torres', 'Carlos Ramírez'];
-
-/** Documentos ficticios repartidos entre los trabajadores (incluye al usuario de prueba jose.quispe). */
-function crearDocumentos(): Documento[] {
-  const { azar, elegir } = crearAleatorio(777);
-  const todos = almacenTrabajadores.leer().lista;
-  const dortiz = todos.find((t) => t.dni === CUENTA_DORTIZ.dni)!;
-  // La cuenta "dortiz" solo tiene su expediente de ingreso, sin documentos al azar.
-  const trabajadores = todos.filter((t) => t !== dortiz);
-  const demo = trabajadores.find((t) => t.dni === '45871236')!;
-  const estados: EstadoDocumento[] = ['pendiente_firma', 'firmado', 'firmado', 'observado', 'preparacion', 'firmado', 'pendiente_firma'];
-
-  return [...documentosDeIngreso(demo), ...ingresoPorFirmar(dortiz), ...documentosVarios(trabajadores, demo, azar, elegir, estados)];
-}
-
-/**
- * Cuenta de prueba "dortiz": RR. HH. ya le envió todo el expediente de ingreso (contrato incluido)
- * y está todo por firmar, croquis incluido.
- */
-function ingresoPorFirmar(t: Trabajador): Documento[] {
-  return TIPOS_REQUERIDOS.map((tipo, i) => {
-    const numero = 601 + i;
-    const historial: EventoDocumento[] = [
-      { accion: 'creado', usuario: RRHH[0], fecha: haceDias(1, '08:30') },
-      { accion: 'enviado', usuario: RRHH[0], fecha: haceDias(1, '08:35') },
-    ];
-    return {
-      id: `doc-${numero}`,
-      numero,
-      dni: t.dni,
-      trabajador: t.nombre,
-      tipo,
-      version: 1,
-      origen: { tipo: 'plantilla' },
-      estado: 'pendiente_firma',
-      historial,
-      contrato: tipo === 'contrato' ? contratoEjemplo(t, haceDias(1).slice(0, 10)) : undefined,
-    };
-  });
-}
-
-/**
- * Expediente de ingreso de ejemplo para el usuario de prueba "jose": la mayoría firmados
- * y dos por firmar, para ver ambos casos.
- */
-function documentosDeIngreso(t: Trabajador): Documento[] {
-  const casos: [TipoIngreso, EstadoDocumento][] = [
-    ['induccion', 'firmado'],
-    ['confidencialidad', 'firmado'],
-    ['etica', 'pendiente_firma'],
-    ['celulares', 'pendiente_firma'],
-    ['vestimenta', 'firmado'],
-    ['antecedentes', 'firmado'],
-    ['croquis', 'pendiente_firma'],
-  ];
-  return casos.map(([tipo, estado], i) => {
-    const numero = 501 + i;
-    const dias = 12 - i;
-    const historial: EventoDocumento[] = [
-      { accion: 'creado', usuario: RRHH[0], fecha: haceDias(dias, '08:40') },
-      { accion: 'enviado', usuario: RRHH[0], fecha: haceDias(dias, '08:45') },
-    ];
-    if (estado === 'firmado') historial.push({ accion: 'firmado', usuario: nombreLegible(t.nombre), fecha: haceDias(dias - 1, '10:20') });
-    return { id: `doc-${numero}`, numero, dni: t.dni, trabajador: t.nombre, tipo, version: 1, origen: { tipo: 'plantilla' }, estado, historial };
-  });
-}
-
-function documentosVarios(
-  trabajadores: Trabajador[],
-  demo: Trabajador,
-  azar: () => number,
-  elegir: <V>(lista: V[]) => V,
-  estados: EstadoDocumento[],
-): Documento[] {
-  return Array.from({ length: 40 }, (_, i) => {
-    const t = i < 3 ? demo : elegir(trabajadores);
-    const estado: EstadoDocumento = i === 0 ? 'pendiente_firma' : i === 1 ? 'firmado' : i === 2 ? 'pendiente_firma' : elegir(estados);
-    // N° 497 es un contrato de vendedor de ejemplo: lleva la adenda de obligaciones como segunda página.
-    const tipo = i === 0 ? 'adenda' : i === 1 || i === 3 ? 'contrato' : i === 2 ? 'reglamento' : elegir(TIPOS_DOCUMENTO).valor;
-    const dias = Math.floor(i * 0.9) + 1;
-    const rrhh = elegir(RRHH);
-    const historial: EventoDocumento[] = [{ accion: 'creado', usuario: rrhh, fecha: haceDias(dias, '09:15') }];
-    let version = 1;
-    if (estado !== 'preparacion') historial.push({ accion: 'enviado', usuario: rrhh, fecha: haceDias(dias, '09:30') });
-    if (estado === 'observado' || (estado === 'firmado' && azar() < 0.2)) {
-      historial.push({ accion: 'observado', usuario: nombreLegible(t.nombre), fecha: haceDias(dias, '15:10'), nota: 'Mi segundo apellido está mal escrito.' });
-      if (estado === 'firmado') {
-        version = 2;
-        historial.push({ accion: 'corregido', usuario: rrhh, fecha: haceDias(dias - 1, '10:00') });
-      }
-    }
-    if (estado === 'firmado') historial.push({ accion: 'firmado', usuario: nombreLegible(t.nombre), fecha: haceDias(Math.max(0, dias - 1), '16:40') });
-
-    return {
-      id: `doc-${500 - i}`,
-      numero: 500 - i,
-      dni: t.dni,
-      trabajador: t.nombre,
-      tipo,
-      version,
-      origen: { tipo: 'plantilla' },
-      estado,
-      historial,
-      // Las adendas ficticias se arman como las reales: cambio de cargo y de remuneración.
-      adenda: tipo === 'adenda' ? adendaEjemplo(t, haceDias(dias).slice(0, 10), i) : undefined,
-      contrato: tipo === 'contrato' ? contratoEjemplo(t, haceDias(dias).slice(0, 10), i === 3 ? 'VENDEDOR DE CAMPO' : undefined) : undefined,
-    };
-  });
-}
-
-const CARGOS_NUEVOS = ['AUXILIAR DE COBRANZAS', 'VENDEDOR MULTIFUNCIONAL', 'SUPERVISOR DE PRODUCCIÓN', 'ASISTENTE DE ALMACÉN'];
-
+import { type CroquisFirmado, type Documento, type TipoDocumento } from '../dominio/documento';
+import { AVISO_SESION } from '@/compartido/sesion/eventosSesion';
+const CARGOS_NUEVOS=['AUXILIAR DE COBRANZAS','VENDEDOR MULTIFUNCIONAL','SUPERVISOR DE PRODUCCIÓN','ASISTENTE DE ALMACÉN'];
 function adendaEjemplo(t: Trabajador, fechaFirma: string, i: number): DatosAdenda {
   const cargoNuevo = CARGOS_NUEVOS[i % CARGOS_NUEVOS.length];
   return datosAdenda(t, { cargoNuevo, remuneracionNueva: t.contrato.remuneracion + 200, especiales: clausulasSugeridas(cargoNuevo), fechaFirma });
@@ -137,6 +27,7 @@ export function contratoEjemplo(t: Trabajador, desde: string, cargoForzado?: str
     horario2: 'Sábados de 7:00 a.m. a 4:00 p.m.',
     funciones: funcionesSugeridas(cargo),
     adendaVendedor: esCargoVentas(cargo),
+    adendaObligaciones: adendaObligacionesPara(cargo)?.id,
   });
 }
 
@@ -150,69 +41,73 @@ export function datosAdenda(t: Trabajador, cambios: Pick<DatosAdenda, 'cargoNuev
   return { ...cambios, trabajador: { nombre: t.nombre, dni: t.dni, domicilio: t.domicilio }, contrato: { ...t.contrato } };
 }
 
-export const almacenDocumentos = crearAlmacen(crearDocumentos);
-export const useDocumentos = () => almacenDocumentos.usar();
 
-function actualizar(id: string, evento: Omit<EventoDocumento, 'fecha'>, cambios: (d: Documento) => Partial<Documento>) {
-  almacenDocumentos.escribir((lista) =>
-    lista.map((d) => (d.id === id ? { ...d, ...cambios(d), historial: [...d.historial, { ...evento, fecha: ahoraIso() }] } : d)),
-  );
+/** Documentos reales, filtrados en el servidor por el usuario autenticado. */
+export const almacenDocumentos=crearAlmacen<Documento[]>(()=>[]);
+export const estadoDocumentos=crearAlmacen<{error:string|null;cargando:boolean}>(()=>({error:null,cargando:false}));
+export const useDocumentos=()=>almacenDocumentos.usar();
+let generacion=0;
+let ultimaLectura=0;
+export async function cargarDocumentos() {
+  const token=leerSesion()?.token, actual=generacion, peticion=++ultimaLectura;
+  if(!token){almacenDocumentos.escribir([]);return;}
+  estadoDocumentos.escribir({error:null,cargando:true});
+  try {
+    const lista=await pedir<Documento[]>('/documentos');
+    if(actual===generacion && peticion===ultimaLectura && leerSesion()?.token===token){almacenDocumentos.escribir(lista);estadoDocumentos.escribir({error:null,cargando:false});}
+  } catch(e) {
+    if(actual===generacion && peticion===ultimaLectura){estadoDocumentos.escribir({error:(e as Error).message,cargando:false});}
+  }
 }
-
-/** CUS42/CUS43: generar desde plantilla o cargar un archivo. Queda en preparación. */
-export function crearDocumento(datos: Pick<Documento, 'dni' | 'trabajador' | 'tipo' | 'origen' | 'adenda' | 'contrato'>, usuario: string, enviar: boolean): number {
-  const lista = almacenDocumentos.leer();
-  const numero = Math.max(0, ...lista.map((d) => d.numero)) + 1;
-  const historial: EventoDocumento[] = [{ accion: 'creado', usuario, fecha: ahoraIso() }];
-  if (enviar) historial.push({ accion: 'enviado', usuario, fecha: ahoraIso() });
-  almacenDocumentos.escribir([{ ...datos, id: `doc-${numero}`, numero, version: 1, estado: enviar ? 'pendiente_firma' : 'preparacion', historial }, ...lista]);
-  return numero;
+export async function crearDocumento(datos:Pick<Documento,'dni'|'trabajador'|'tipo'|'origen'|'adenda'|'contrato'>,_usuario:string,enviar:boolean):Promise<number> {
+  const origen=datos.origen.tipo==='archivo'?{...datos.origen,contenido:await leerArchivoParaServidor(datos.origen.nombre)}:datos.origen;
+  const d=await pedir<Documento>('/documentos',{method:'POST',body:JSON.stringify({...datos,origen,enviar})});
+  ultimaLectura++;
+  almacenDocumentos.escribir(lista=>[d,...lista.filter(x=>x.id!==d.id)]);return d.numero;
 }
-
-/** CUS44: enviar para revisión y firma del trabajador. */
-export const enviarAFirma = (d: Documento, usuario: string) => actualizar(d.id, { accion: 'enviado', usuario }, () => ({ estado: 'pendiente_firma' }));
-
-/** CUS46: el trabajador comunica una observación. */
-export const observarDocumento = (d: Documento, nota: string, usuario: string) =>
-  actualizar(d.id, { accion: 'observado', usuario, nota }, () => ({ estado: 'observado' }));
-
-/** Cómo se corrige un documento: con otro archivo, con los datos del contrato editados o regenerándolo de la plantilla. */
-export interface Correccion {
-  motivo: string;
-  archivo?: string;
-  contrato?: DatosContrato;
+async function cambiar(d:Documento,accion:string,datos:Record<string,unknown>={}) {
+  const actual=await pedir<Documento & {eliminado?:boolean}>(`/documentos/${encodeURIComponent(d.id)}`,{method:'PATCH',body:JSON.stringify({accion,revision:d.revision,...datos})});
+  ultimaLectura++;
+  almacenDocumentos.escribir(lista=>actual.eliminado?lista.filter(x=>x.id!==d.id):[actual,...lista.filter(x=>x.id!==d.id)].sort((a,b)=>b.numero-a.numero));
 }
+export const enviarAFirma=(d:Documento,_usuario:string)=>cambiar(d,'enviar');
+export const observarDocumento=(d:Documento,nota:string,_usuario:string)=>cambiar(d,'observar',{nota});
+export interface Correccion {motivo:string;archivo?:string;contrato?:DatosContrato;}
+export const corregirDocumento=async(d:Documento,_usuario:string,c:Correccion)=>cambiar(d,'corregir',{...c,archivoContenido:c.archivo?await leerArchivoParaServidor(c.archivo):undefined});
+export const retirarDocumento=(d:Documento,_usuario:string,motivo:string)=>cambiar(d,'retirar',{motivo});
+/** RR. HH.: anula un documento firmado con un error (conserva firma e historial; el requisito vuelve a faltar). */
+export const anularDocumento=(d:Documento,motivo:string)=>cambiar(d,'anular',{motivo});
+export const eliminarDocumento=(d:Documento)=>cambiar(d,'eliminar');
+export const firmarDocumento=(d:Documento,_usuario:string,imagen:string,croquis?:CroquisFirmado)=>cambiar(d,'firmar',{imagen,croquis});
 
-/**
- * CUS47: RR. HH. corrige un documento que aún no se firma (observado, pendiente de firma o en preparación).
- * Si ya se había enviado, queda como versión nueva y vuelve a firma; si era un borrador, sigue en preparación.
- */
-export const corregirDocumento = (d: Documento, usuario: string, c: Correccion) =>
-  actualizar(d.id, { accion: 'corregido', usuario, nota: [c.motivo.trim(), c.archivo && `Archivo: ${c.archivo}`].filter(Boolean).join(' · ') || undefined }, (x) => ({
-    version: x.estado === 'preparacion' ? x.version : x.version + 1,
-    estado: x.estado === 'preparacion' ? 'preparacion' : 'pendiente_firma',
-    origen: c.archivo ? { tipo: 'archivo', nombre: c.archivo } : c.contrato ? { tipo: 'plantilla' } : x.origen,
-    contrato: c.contrato ?? x.contrato,
-  }));
+/** SSE con Authorization: no coloca el token ni datos del trabajador en la URL. */
+let conexion:AbortController|undefined;
+let reintento:ReturnType<typeof setTimeout>|undefined;
+async function conectar(token:string,abort:AbortController) {
+  try {
+    const r=await fetch('/api/documentos/eventos',{headers:{Authorization:`Bearer ${token}`},signal:abort.signal});
+    if(!r.ok || !r.body)throw new Error('No se pudo conectar a las actualizaciones.');
+    const reader=r.body.getReader(),decoder=new TextDecoder();let pendiente='';
+    while(!abort.signal.aborted) {
+      const parte=await reader.read();if(parte.done)break;
+      pendiente+=decoder.decode(parte.value,{stream:true}).replace(/\r/g,'');
+      let fin:number;
+      while((fin=pendiente.indexOf('\n\n'))>=0) {
+        const evento=pendiente.slice(0,fin);pendiente=pendiente.slice(fin+2);
+        if(evento.split('\n').some(l=>l.startsWith('data:') && l.includes('"actualizar":true'))) await cargarDocumentos();
+      }
+    }
+  } catch { /* Reintenta después de una interrupción; los datos no salen del servidor sin autorización. */ }
+  if(!abort.signal.aborted && leerSesion()?.token===token)reintento=setTimeout(()=>void conectar(token,abort),2000);
+}
+function reiniciar() {
+  generacion++;conexion?.abort();if(reintento)clearTimeout(reintento);
+  almacenDocumentos.escribir([]);estadoDocumentos.escribir({error:null,cargando:false});
+  const token=leerSesion()?.token;if(!token)return;
+  conexion=new AbortController();void cargarDocumentos();void conectar(token,conexion);
+}
+if(typeof window!=='undefined')window.addEventListener(AVISO_SESION,reiniciar);
 
-/** RR. HH. retira un envío equivocado: el trabajador deja de verlo y vuelve a preparación. */
-export const retirarDocumento = (d: Documento, usuario: string, motivo: string) =>
-  actualizar(d.id, { accion: 'retirado', usuario, nota: motivo.trim() || undefined }, () => ({ estado: 'preparacion' }));
-
-/** Elimina un borrador (solo en preparación: lo firmado o enviado queda en el historial). */
-export const eliminarDocumento = (d: Documento) =>
-  almacenDocumentos.escribir((lista) => lista.filter((x) => x.id !== d.id || x.estado !== 'preparacion'));
-
-/** CUS48: firma electrónica del trabajador. */
-export const firmarDocumento = (d: Documento, usuario: string, firmaImagen: string, croquis?: CroquisFirmado) =>
-  actualizar(d.id, { accion: 'firmado', usuario, firmaImagen, croquisImagen: croquis?.imagen, croquisReferencias: croquis?.referencias }, () => ({
-    estado: 'firmado',
-  }));
-
-/**
- * Plantillas: documento de muestra para ver el formato tal como lo recibirá el trabajador,
- * con datos de ejemplo en lugar de los de una persona real.
- */
 export function documentoDeMuestra(tipo: TipoDocumento): Documento {
   const hoy = ahoraIso().slice(0, 10);
   const ejemplo: Trabajador = {

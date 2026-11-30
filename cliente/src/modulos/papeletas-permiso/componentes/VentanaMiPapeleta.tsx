@@ -33,7 +33,7 @@ export function VentanaMiPapeleta({ papeleta, alCerrar, alFirmar }: Propiedades)
 
   const descargar = async () => {
     setDescargando(true);
-    await guardarComoPdf(hoja.current, nombreArchivo('Papeleta', `N° ${numeroPapeleta(papeleta.numero)}`, papeleta.trabajador.nombre));
+    await guardarComoPdf(hoja.current, nombreArchivo('Papeleta', `N° ${numeroPapeleta(papeleta.numero)}`, papeleta.trabajador.nombre), { ajustarAlTamano: true });
     setDescargando(false);
   };
 

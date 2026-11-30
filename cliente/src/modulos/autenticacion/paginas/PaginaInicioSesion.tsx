@@ -6,7 +6,8 @@ import { LogoEmpresa } from '@/compartido/componentes/logo-empresa/LogoEmpresa';
 import './inicioSesion.css';
 
 export function PaginaInicioSesion() {
-  const { usuario } = useSesion();
+  const { usuario, validandoSesion } = useSesion();
+  if (validandoSesion) return <p role="status">Verificando sesión…</p>;
   if (usuario) return <Navigate to="/inicio" replace />;
 
   return (

@@ -158,11 +158,16 @@ export interface RepositorioBoletas {
   /** Publica las boletas en la cuenta de cada colaborador y devuelve la fecha registrada. */
   enviar(periodo: Periodo, ids: string[]): Promise<string>;
   /** Borra la firma: la boleta vuelve a quedar pendiente y el colaborador debe firmar de nuevo. */
-  revertirFirma(periodo: Periodo, id: string): Promise<void>;
+  /** Anula la firma (con el motivo del error) y reenvía la boleta para que la firme de nuevo. */
+  revertirFirma(periodo: Periodo, id: string, motivo: string): Promise<void>;
   /** Vista del colaborador: solo sus boletas ya enviadas, de todos los periodos (RNF01). */
   listarBoletasDe(dni: string): Promise<BoletaDePeriodo[]>;
   /** El colaborador firma su boleta con la firma que dibujó y devuelve la fecha registrada. */
-  firmar(periodo: Periodo, id: string, firmaImagen: string): Promise<string>;
+  firmar(periodo: Periodo, id: string, firmaImagen: string, dni: string): Promise<string>;
+  /** Imagen de la firma del colaborador (se pide al abrir la boleta); null si no hay. */
+  obtenerFirma(periodo: Periodo, id: string): Promise<string | null>;
+  /** false si el sistema real no permite enviar ni revertir desde aquí (eso sigue en el sistema de boletas actual). */
+  readonly permiteGestionar: boolean;
 }
 
 export interface BoletaDePeriodo {

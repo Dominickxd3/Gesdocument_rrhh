@@ -17,7 +17,6 @@ export function EncabezadoBoletas({
   alCambiarPeriodo,
   alRecargar,
 }: PropiedadesEncabezadoBoletas) {
-  const enCurso = periodo.estado === 'en_curso';
   const anios = [...new Set(periodos.map((p) => p.anio))];
   const meses = periodos
     .filter((p) => p.anio === periodo.anio)
@@ -39,10 +38,6 @@ export function EncabezadoBoletas({
       <div>
         <div className="encabezado-boletas__titulo">
           <h1>Boletas de pago</h1>
-          <span className={`insignia-periodo ${enCurso ? 'es-en-curso' : 'es-cerrado'}`}>
-            <i className={enCurso ? 'pi pi-lock' : 'pi pi-check-circle'} aria-hidden="true" />
-            {enCurso ? 'Periodo en curso – envío masivo bloqueado' : 'Periodo cerrado'}
-          </span>
         </div>
         <p className="encabezado-boletas__subtitulo">{nombrePeriodo(periodo)}</p>
       </div>

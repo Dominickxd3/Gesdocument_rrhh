@@ -1,6 +1,6 @@
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
-import { SUSTENTOS, diasPeriodo, type Descanso, type TipoSustento } from '../dominio/descanso';
+import { etiquetaSustento, diasPeriodo, type Descanso, type TipoSustento } from '../dominio/descanso';
 import { archivoSubido } from '../aplicacion/almacenDescansos';
 
 interface Propiedades {
@@ -15,13 +15,18 @@ const fecha = (iso: string) => formatoFecha.format(new Date(`${iso}T12:00:00`));
 
 /** Documento de ejemplo para los sustentos ficticios (no tienen archivo real). */
 function DocumentoEjemplo({ d, tipo }: { d: Descanso; tipo: TipoSustento }) {
-  const esCertificado = tipo === 'certificado';
+  const esCertificado = tipo === 'certificado' || tipo === 'citt';
+  const titulo =
+    tipo === 'citt' ? 'CERTIFICADO DE INCAPACIDAD TEMPORAL (CITT)'
+    : tipo === 'certificado' ? 'CERTIFICADO MÉDICO'
+    : tipo === 'reporte_accidente' ? 'INFORME DE ATENCIÓN POR ACCIDENTE'
+    : 'CONSTANCIA DE ATENCIÓN';
   return (
     <article className="dm-documento">
       <span className="dm-documento__marca">Documento de ejemplo</span>
       <header>
         <strong>{d.centroMedico || 'Centro médico'}</strong>
-        <h3>{esCertificado ? 'CERTIFICADO MÉDICO' : 'CONSTANCIA DE ATENCIÓN'}</h3>
+        <h3>{titulo}</h3>
       </header>
       <p>
         Se certifica que el(la) paciente <strong>{d.trabajador.nombre}</strong>, identificado(a) con DNI{' '}
@@ -53,7 +58,7 @@ function DocumentoEjemplo({ d, tipo }: { d: Descanso; tipo: TipoSustento }) {
 export function VentanaDocumento({ descanso: d, tipo, alCerrar }: Propiedades) {
   const nombre = d && tipo ? d.sustentos[tipo] : undefined;
   const archivo = nombre ? archivoSubido(nombre) : undefined;
-  const etiqueta = SUSTENTOS.find((s) => s.tipo === tipo)?.etiqueta ?? 'Documento';
+  const etiqueta = tipo ? etiquetaSustento(tipo) : 'Documento';
 
   return (
     <Dialog

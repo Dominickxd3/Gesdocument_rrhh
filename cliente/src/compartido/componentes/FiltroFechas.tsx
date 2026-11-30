@@ -11,6 +11,13 @@ export interface RangoFechas {
 
 export const SIN_RANGO: RangoFechas = { desde: null, hasta: null };
 
+/** Solo el día de hoy (ej.: papeletas: se abre en las del día). */
+export function soloHoy(): RangoFechas {
+  const hoy = aDiaLocal(new Date());
+  // Un solo día (hasta = null): el campo muestra solo la fecha y el siguiente clic arma un rango.
+  return { desde: hoy, hasta: null };
+}
+
 /** Filtro predeterminado de los listados: del día 1 del mes actual hasta hoy (ej.: 01/11 – 23/11). */
 export function mesActualHastaHoy(): RangoFechas {
   const hoy = aDiaLocal(new Date());
@@ -54,7 +61,8 @@ export function periodoEnRango(inicio: string, fin: string, r: RangoFechas): boo
  */
 export function FiltroFechas({ valor, alCambiar, etiqueta = 'Desde – Hasta' }: { valor: RangoFechas; alCambiar: (r: RangoFechas) => void; etiqueta?: string }) {
   const calendario = useRef<Calendar>(null);
-  const seleccion = valor.desde ? [aFecha(valor.desde), valor.hasta ? aFecha(valor.hasta) : null] : null;
+  // Un solo día se muestra como una fecha («30/11/2026»), no como «30/11/2026 - 30/11/2026».
+  const seleccion = valor.desde ? [aFecha(valor.desde), valor.hasta && valor.hasta !== valor.desde ? aFecha(valor.hasta) : null] : null;
   const hoy = new Date();
   // Mes que se está mirando en el calendario: al llegar al mes actual se bloquea la flecha "siguiente".
   const [vista, setVista] = useState<Date>(() => (valor.desde ? aFecha(valor.desde) : hoy));
@@ -82,6 +90,21 @@ export function FiltroFechas({ valor, alCambiar, etiqueta = 'Desde – Hasta' }:
       showButtonBar
       onClearButtonClick={() => alCambiar(SIN_RANGO)}
       hideOnRangeSelection
+      footerTemplate={() => (
+        <button
+          type="button"
+          className="filtro-fechas__mes"
+          onClick={() => {
+            // Todo el mes que se está mirando (si es el mes actual, hasta hoy).
+            const desde = new Date(vista.getFullYear(), vista.getMonth(), 1);
+            const fin = new Date(vista.getFullYear(), vista.getMonth() + 1, 0);
+            alCambiar({ desde: aDiaLocal(desde), hasta: aDiaLocal(fin > hoy ? hoy : fin) });
+            calendario.current?.hide();
+          }}
+        >
+          <i className="pi pi-calendar" aria-hidden="true" /> Ver todo el mes
+        </button>
+      )}
       aria-label={etiqueta}
       className="filtro-fechas"
     />

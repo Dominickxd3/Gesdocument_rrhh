@@ -61,7 +61,7 @@ export function DetallePapeleta({ papeleta, copia, refHoja, children, controlFir
       <div className="dp-cuerpo">
         <section aria-label="Papeleta">
           <h3 className="dp-titulo-seccion">Papeleta</h3>
-          <article className="pp-hoja papel-A5 dp-hoja" ref={refHoja}>
+          <article className="pp-hoja papel-A5 dp-hoja" ref={refHoja} data-archivo-categoria="papeletas" data-archivo-id={papeleta.id} data-archivo-dni={papeleta.trabajador.dni}>
             <div className="pp-hoja__cuerpo">
               <CopiaPapeleta p={papeleta} copia={copia} controlFirma={controlFirma} />
             </div>

@@ -9,3 +9,19 @@ servidor/scripts/salida/
 # Documentación interna del ERP y de su seguridad: solo local (el repositorio es público)
 servidor/bd/ERP.md
 servidor/bd/README.md
+
+servidor/privado/
+
+# Archivos locales, configuración privada y compilaciones
+/work/
+**/.env*
+!**/.env.ejemplo
+/cliente/public/privado/
+*.tsbuildinfo
+*.pem
+*.key
+*.pfx
+*.p12
+/servidor/scripts/revisar-*.sql
+
+/cliente/configuracion-publica.local.json

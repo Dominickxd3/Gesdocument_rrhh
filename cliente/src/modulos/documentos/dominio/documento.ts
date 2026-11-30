@@ -7,13 +7,14 @@ import type { TonoInsignia } from '@/compartido/componentes/Insignia';
 import type { DatosAdenda } from './plantillaAdenda';
 import type { DatosContrato } from './plantillaContrato';
 
-export type EstadoDocumento = 'preparacion' | 'pendiente_firma' | 'observado' | 'firmado';
+export type EstadoDocumento = 'preparacion' | 'pendiente_firma' | 'observado' | 'firmado' | 'anulado';
 
 export const ESTADOS_DOCUMENTO: { valor: EstadoDocumento; etiqueta: string; tono: TonoInsignia }[] = [
   { valor: 'preparacion', etiqueta: 'En preparación', tono: 'gris' },
   { valor: 'pendiente_firma', etiqueta: 'Pendiente de firma', tono: 'ambar' },
   { valor: 'observado', etiqueta: 'Observado', tono: 'azul' },
   { valor: 'firmado', etiqueta: 'Firmado', tono: 'verde' },
+  { valor: 'anulado', etiqueta: 'Anulado', tono: 'rojo' },
 ];
 
 export const infoEstado = (e: EstadoDocumento) => ESTADOS_DOCUMENTO.find((x) => x.valor === e)!;
@@ -64,7 +65,8 @@ export type SituacionRequisito = 'firmado' | 'en_curso' | 'falta';
 
 /** Situación de cada documento requerido según la última versión que tenga el trabajador. */
 export function situacionRequisito(documentos: Documento[], tipo: TipoDocumento): { situacion: SituacionRequisito; documento?: Documento } {
-  const delTipo = documentos.filter((d) => d.tipo === tipo).sort((a, b) => b.numero - a.numero);
+  // Un documento anulado ya no cuenta: el requisito vuelve a faltar hasta que se prepare uno nuevo.
+  const delTipo = documentos.filter((d) => d.tipo === tipo && d.estado !== 'anulado').sort((a, b) => b.numero - a.numero);
   const firmado = delTipo.find((d) => d.estado === 'firmado');
   if (firmado) return { situacion: 'firmado', documento: firmado };
   if (delTipo[0]) return { situacion: 'en_curso', documento: delTipo[0] };
@@ -101,7 +103,7 @@ export function resumirExpediente(documentos: Documento[]): ResumenExpediente {
 }
 
 export interface EventoDocumento {
-  accion: 'creado' | 'enviado' | 'observado' | 'corregido' | 'retirado' | 'firmado';
+  accion: 'creado' | 'enviado' | 'observado' | 'corregido' | 'retirado' | 'firmado' | 'anulado';
   usuario: string;
   fecha: string;
   nota?: string;
@@ -120,6 +122,7 @@ export interface CroquisFirmado {
 }
 
 export interface Documento {
+  revision?: number;
   id: string;
   numero: number;
   dni: string;
@@ -127,7 +130,7 @@ export interface Documento {
   tipo: TipoDocumento;
   version: number;
   /** Generado desde plantilla o archivo subido (nombre del archivo). */
-  origen: { tipo: 'plantilla' } | { tipo: 'archivo'; nombre: string };
+  origen: { tipo: 'plantilla' } | { tipo: 'archivo'; nombre: string; tipoArchivo?:string; contenido?:string };
   estado: EstadoDocumento;
   historial: EventoDocumento[];
   /** Solo en adendas generadas desde plantilla: lo que cambia y la copia de los datos del trabajador. */

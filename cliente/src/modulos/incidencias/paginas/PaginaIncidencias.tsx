@@ -149,11 +149,12 @@ function IncidenciasRrhh() {
       <VentanaRegistroIncidencia
         visible={registrando}
         alCerrar={() => setRegistrando(false)}
-        alGuardar={(datos) => {
-          const numero = registrarIncidencia(datos, usuario.nombre);
+        alGuardar={async (datos) => {
+          const numero = await registrarIncidencia(datos, usuario.nombre);
           setRegistrando(false);
           avisar(`Incidencia N° ${numero} registrada`);
         }}
+
       />
     </div>
   );

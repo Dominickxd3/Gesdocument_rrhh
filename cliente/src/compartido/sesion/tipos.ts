@@ -28,6 +28,8 @@ export interface UsuarioSesion {
   dni?: string;
   /** Sede donde trabaja; Seguridad solo controla las salidas de su sede (RF12). */
   sede?: string;
+  /** Token de la sesión iniciada con el usuario del ERP (no lo tienen los usuarios de prueba). */
+  token?: string;
 }
 
 export const rolDe = (usuario: UsuarioSesion): Rol => usuario.rol ?? 'rrhh';
@@ -44,8 +46,11 @@ export const rutaInicialPara = (_rol: Rol) => '/inicio';
 export interface ServicioAutenticacion {
   /** Devuelve el usuario si las credenciales son válidas; si no, lanza `ErrorCredenciales`. */
   iniciarSesion(credenciales: Credenciales): Promise<UsuarioSesion>;
+  /** Ingreso con la cuenta de Google del colaborador (token de identidad que entrega Google). */
+  iniciarConGoogle?(credencial: string): Promise<UsuarioSesion>;
   /** Datos vigentes de un usuario con sesión guardada (p. ej. si cambió su ficha); null si ya no existe. */
   actualizarSesion?(usuario: UsuarioSesion): UsuarioSesion | null;
+  refrescarSesion?(usuario: UsuarioSesion): Promise<UsuarioSesion>;
 }
 
 export class ErrorCredenciales extends Error {

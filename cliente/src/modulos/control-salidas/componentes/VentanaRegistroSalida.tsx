@@ -39,7 +39,7 @@ export function VentanaRegistroSalida({ papeleta, alCerrar, alRegistrar }: Propi
 
   const descargar = async () => {
     setDescargando(true);
-    await guardarComoPdf(hoja.current, nombreArchivo('Papeleta', `N° ${String(papeleta.numero).padStart(4, '0')}`, papeleta.trabajador.nombre));
+    await guardarComoPdf(hoja.current, nombreArchivo('Papeleta', `N° ${String(papeleta.numero).padStart(4, '0')}`, papeleta.trabajador.nombre), { ajustarAlTamano: true });
     setDescargando(false);
   };
 

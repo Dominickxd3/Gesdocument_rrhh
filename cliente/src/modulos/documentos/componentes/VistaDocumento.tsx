@@ -1,10 +1,11 @@
 import { TrazoFirma } from '@/modulos/boletas-pago/componentes/TrazoFirma';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { guardarComoPdf, nombreArchivo } from '@/compartido/documentos/guardarComoPdf';
+import { archivarComoPdf, guardarComoPdf, nombreArchivo } from '@/compartido/documentos/guardarComoPdf';
 import { BarraFirma, LienzoFirma, useControlFirma, type ControlFirma } from '@/compartido/componentes/LienzoFirma';
 import { repositorioBoletas } from '@/modulos/boletas-pago/aplicacion/repositorioBoletas';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
+import { leerSesion } from '@/compartido/sesion/almacenSesion';
 import { archivoSubido } from '@/compartido/componentes/BotonArchivo';
 import { fechaLarga, momento } from '@/compartido/almacen/crearAlmacen';
 import { buscarTrabajador } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
@@ -111,7 +112,8 @@ function HojaAdenda({ datos, firma, pagina = 1, total = 1 }: { datos: DatosAdend
 function useFirmaEmpleador() {
   const [firma, setFirma] = useState<string | null>(null);
   useEffect(() => {
-    void repositorioBoletas.obtenerConfiguracion().then((c) => setFirma(c.firmaEmpleador));
+    // Si no se subió una firma en Configuración, queda la del Gerente General (VITE_FIRMA_GERENTE_GENERAL).
+    void repositorioBoletas.obtenerConfiguracion().then((c) => setFirma(c.firmaEmpleador || FIRMA_GERENTE_GENERAL));
   }, []);
   return firma;
 }
@@ -292,10 +294,27 @@ interface PropiedadesVista {
   alFirmar?: (imagen: string, croquis?: CroquisFirmado) => void;
   /** Plantillas: vista previa del formato con datos de ejemplo. */
   esMuestra?: boolean;
+  /** Recién firmado: al mostrarse con la firma, se guarda su copia en la carpeta de red. */
+  archivarAlMostrar?: boolean;
+  alArchivar?: () => void;
 }
 
-export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMuestra = false }: PropiedadesVista) {
-  const archivo = d?.origen.tipo === 'archivo' ? archivoSubido(d.origen.nombre) : undefined;
+export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMuestra = false, archivarAlMostrar = false, alArchivar }: PropiedadesVista) {
+  const [remoto,setRemoto]=useState<{id:string;revision?:number;url:string;tipo:string}|null>(null);
+  const [errorArchivo,setErrorArchivo]=useState<string|null>(null);
+  const esArchivo=d?.origen.tipo==='archivo';
+  const archivo=esMuestra && d?.origen.tipo==='archivo'?archivoSubido(d.origen.nombre):remoto?.id===d?.id && remoto?.revision===d?.revision?remoto:undefined;
+  useEffect(()=>{
+    setRemoto(null);setErrorArchivo(null);
+    if(!visible || !d || d.origen.tipo!=='archivo' || esMuestra)return;
+    const abort=new AbortController(),token=leerSesion()?.token;let url:string|undefined;
+    void fetch(`/api/documentos/${encodeURIComponent(d.id)}/archivo`,{headers:{Authorization:`Bearer ${token}`},signal:abort.signal})
+      .then(async r=>{if(!r.ok)throw new Error('No se pudo abrir el archivo o no tienes permiso.');const blob=await r.blob();
+        if(abort.signal.aborted || leerSesion()?.token!==token)return;
+        url=URL.createObjectURL(blob);setRemoto({id:d.id,revision:d.revision,url,tipo:blob.type});})
+      .catch(e=>{if(!abort.signal.aborted)setErrorArchivo((e as Error).message);});
+    return ()=>{abort.abort();if(url)URL.revokeObjectURL(url);};
+  },[visible,d?.id,d?.revision,esMuestra]);
   const t = d ? buscarTrabajador(d.dni) : undefined;
   const firma = d ? ultimoEvento(d, 'firmado') : undefined;
   const visor = useRef<HTMLDivElement>(null);
@@ -303,8 +322,18 @@ export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMu
   const { borrar } = control;
   const [zoom, setZoom] = useState(1);
   const firmando = !!alFirmar && !firma;
+  // Documento recién firmado: en cuanto se muestra con la firma, su copia (tal como se ve) se guarda en la red.
+  useEffect(() => {
+    if (!archivarAlMostrar || !visible || !d || !firma || esMuestra) return;
+    const nombre = nombreArchivo(etiquetaTipo(d.tipo), d.trabajador);
+    const espera = setTimeout(() => {
+      alArchivar?.();
+      void archivarComoPdf(visor.current, nombre);
+    }, 600); // deja cargar las imágenes de las firmas
+    return () => clearTimeout(espera);
+  }, [archivarAlMostrar, visible, d, firma, esMuestra, alArchivar]);
   // Lectura página por página (al firmar se mantiene el documento de corrido, con su espacio de firma).
-  const paginado = visible && !!d && !archivo && !firmando;
+  const paginado = visible && !!d && !esArchivo && !firmando;
   const paginas = usePaginador(paginado, visor, d?.id);
   // Croquis de domicilio: el trabajador lo dibuja sobre las cuadras al firmar.
   const croquis = useControlCroquis();
@@ -351,7 +380,8 @@ export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMu
           )}
           {!firmando && (
             <Button
-              label={archivo ? 'Descargar' : 'Descargar PDF'}
+              label={esArchivo ? 'Descargar' : 'Descargar PDF'}
+              disabled={esArchivo && !archivo}
               icon="pi pi-download"
               outlined
               className="pp-boton-secundario"
@@ -372,11 +402,11 @@ export function VistaDocumento({ documento: d, visible, alCerrar, alFirmar, esMu
       }
     >
       <ContextoFirmar.Provider value={firmando && !enCroquis ? control : null}>
-      <div className={`dm-visor${paginado ? ' es-paginado' : ''}`} style={{ zoom, ...paginas.estilo }} ref={visor}>
+      <div data-archivo-categoria={esMuestra?undefined:"documentos"} data-archivo-id={d?.id} data-archivo-dni={d?.dni} className={`dm-visor${paginado ? ' es-paginado' : ''}`} style={{ zoom, ...paginas.estilo }} ref={visor}>
         <HojaPaginada activo={paginado} marca={<MarcaAgua />} alDeslizar={(paso) => paginas.ir(paginas.pagina + paso)}>
-        {d && archivo ? (
+        {esArchivo && !archivo ? <p role="status">{errorArchivo ?? 'Cargando archivo…'}</p> : d && archivo ? (
           <>
-            {archivo.tipo.startsWith('image/') ? <img src={archivo.url} alt="" /> : <iframe src={archivo.url} title={etiquetaTipo(d.tipo)} />}
+            {archivo.tipo.startsWith('image/') ? <img src={archivo.url} alt="" /> : archivo.tipo==='application/pdf' ? <iframe src={archivo.url} title={etiquetaTipo(d.tipo)} /> : <a href={archivo.url} download={d.origen.tipo==='archivo'?d.origen.nombre:'documento'}>Descargar documento Word para revisarlo</a>}
             {/* Documento subido como archivo: se firma en este espacio, bajo el documento. */}
             {firmando && (
               <div className="doc-firma-archivo">

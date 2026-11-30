@@ -1,4 +1,8 @@
+import { leerSesion } from '@/compartido/sesion/almacenSesion';
+import { AVISO_SESION } from '@/compartido/sesion/eventosSesion';
+import { escucharActualizaciones } from '@/compartido/api/tiempoReal';
 import { crearAlmacen, hoyIso } from '@/compartido/almacen/crearAlmacen';
+import { pedir } from '@/compartido/api/pedir';
 import type { Trabajador } from '../dominio/trabajador';
 import { crearTrabajadores } from '../infraestructura/datosTrabajadores';
 
@@ -40,6 +44,7 @@ export const buscarTrabajador = (dni: string | undefined) => almacenTrabajadores
 
 interface TrabajadorApi {
   dni: string;
+  idExpediente?: string;
   nombre: string;
   area: string;
   cargo: string;
@@ -51,6 +56,7 @@ interface TrabajadorApi {
   jefeDni: string;
   historialJefes: { jefe: string; desde: string }[];
   domicilio: string;
+  contrato?: Omit<Trabajador['contrato'], 'remuneracion'> & { remuneracion: number | null };
 }
 
 interface SincronizacionApi {
@@ -61,26 +67,11 @@ interface SincronizacionApi {
   mensaje: string | null;
 }
 
-async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
-  let respuesta: Response;
-  try {
-    respuesta = await fetch(`/api${ruta}`, { ...opciones, headers: { 'Content-Type': 'application/json', ...opciones?.headers } });
-  } catch {
-    throw new Error('No hay conexión con el servidor de la plataforma.');
-  }
-  if (!respuesta.ok) {
-    const cuerpo = await respuesta.json().catch(() => null);
-    const mensaje = Array.isArray(cuerpo?.message) ? cuerpo.message.join(' ') : cuerpo?.message;
-    // Sin cuerpo JSON: el proxy de Vite no llegó al servidor (apagado o reiniciándose).
-    if (!mensaje && respuesta.status >= 500) throw new Error('El servidor de la plataforma no está encendido o se está reiniciando.');
-    throw new Error(mensaje || `El servidor respondió con error ${respuesta.status}.`);
-  }
-  return (respuesta.status === 204 ? undefined : await respuesta.json()) as T;
-}
 
 /** Ficha de la aplicación a partir de la del servidor. El contrato vigente aún no se registra en la base. */
 const aTrabajador = (t: TrabajadorApi): Trabajador => ({
   dni: t.dni,
+  idExpediente: t.idExpediente,
   nombre: t.nombre,
   area: t.area,
   cargo: t.cargo,
@@ -93,7 +84,7 @@ const aTrabajador = (t: TrabajadorApi): Trabajador => ({
   historialJefes: t.historialJefes,
   domicilio: t.domicilio,
   // Sin remuneración: la ficha muestra "contrato sin registrar" (ver tieneContratoRegistrado).
-  contrato: { modalidad: 'incremento_actividad', fecha: t.fechaIngreso || hoyIso(), cargo: t.cargo, remuneracion: 0, clausulaRemuneracion: 'sexta' },
+  contrato: t.contrato ? { ...t.contrato, remuneracion: t.contrato.remuneracion ?? 0 } : { modalidad: 'incremento_actividad', fecha: '', cargo: t.cargo, remuneracion: 0, clausulaRemuneracion: 'sexta' },
 });
 
 /** El contrato vigente solo se conoce cuando tiene remuneración (los datos reales aún no lo traen). */
@@ -128,19 +119,25 @@ export async function cargarTrabajadores(reintentos = 0): Promise<void> {
   }
 }
 
+// Tiempo real: si RR. HH. edita una ficha o sincroniza con el ERP, la lista se vuelve a pedir.
+escucharActualizaciones('trabajadores', () => { if (leerSesion()?.token) void cargarTrabajadores(); });
+
 // Se piden al abrir la aplicación (con 3 reintentos por si el servidor aún está arrancando).
-if (typeof window !== 'undefined') void cargarTrabajadores(3);
+if (typeof window !== 'undefined') window.addEventListener(AVISO_SESION,()=>{
+  almacenTrabajadores.escribir(e=>({...e,lista:[],origen:'erp',cargando:!!leerSesion()?.token,error:null}));
+  if(leerSesion()?.token)void cargarTrabajadores(3);
+});
 
 /* --------------------------------------------------------------------- acciones ---- */
 
 /** Edita los datos de contacto y el jefe inmediato; si cambia el jefe, queda en el historial (RF02). */
-export async function editarTrabajador(dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe'>): Promise<void> {
+export async function editarTrabajador(dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe' | 'domicilio'>): Promise<void> {
   const { origen, lista } = almacenTrabajadores.leer();
   if (origen === 'erp') {
     const jefeDni = cambios.jefe ? lista.find((t) => t.nombre === cambios.jefe)?.dni ?? '' : '';
     await pedir(`/trabajadores/${encodeURIComponent(dni)}/contacto`, {
       method: 'PATCH',
-      body: JSON.stringify({ correo: cambios.correo, telefono: cambios.telefono, jefeDni }),
+      body: JSON.stringify({ correo: cambios.correo, telefono: cambios.telefono, jefeDni, domicilio: cambios.domicilio }),
     });
     await cargarTrabajadores();
     return;
@@ -157,6 +154,12 @@ export async function editarTrabajador(dni: string, cambios: Pick<Trabajador, 'c
           },
     ),
   }));
+}
+
+/** Mi perfil: el colaborador registra su domicilio (solo si aún no tiene; después lo cambia RR. HH.). */
+export async function registrarMiDomicilio(dni: string, domicilio: string): Promise<void> {
+  await pedir(`/trabajadores/${encodeURIComponent(dni)}/contacto`, { method: 'PATCH', body: JSON.stringify({ domicilio }) });
+  await cargarTrabajadores();
 }
 
 /** Mi perfil: el propio trabajador actualiza solo sus datos personales de contacto. */

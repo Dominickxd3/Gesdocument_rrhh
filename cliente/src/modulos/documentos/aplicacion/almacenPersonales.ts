@@ -1,4 +1,9 @@
-import { ahoraIso, crearAlmacen, haceDias } from '@/compartido/almacen/crearAlmacen';
+import { crearAlmacen } from '@/compartido/almacen/crearAlmacen';
+import { pedir } from '@/compartido/api/pedir';
+import { escucharActualizaciones } from '@/compartido/api/tiempoReal';
+import { leerSesion } from '@/compartido/sesion/almacenSesion';
+import { AVISO_SESION } from '@/compartido/sesion/eventosSesion';
+import { leerArchivoParaServidor } from '@/compartido/componentes/BotonArchivo';
 
 /**
  * Documentos personales que el colaborador entrega en digital (Reglamento Interno, Art. 13°).
@@ -59,18 +64,24 @@ interface EstadoPersonales {
   archivos: ArchivoPersonal[];
 }
 
-/** Ejemplo: José ya subió su DNI y su CV; le falta la foto y RR. HH. le pidió sus antecedentes. */
-export const almacenPersonales = crearAlmacen<EstadoPersonales>(() => ({
-  pedidos: [
-    { id: 'ped-1', dni: '45871236', nombre: 'Certificado de antecedentes policiales', formato: 'pdf', pedidoPor: 'María Torres', fecha: haceDias(3, '10:00'), nota: 'Puedes sacarlo en línea en la web de la PNP.' },
-  ],
-  archivos: [
-    { id: 'per-1', dni: '45871236', pedido: 'dni', archivo: 'DNI_45871236.png', subidoPor: 'José Quispe Rojas', fecha: haceDias(14, '09:10') },
-    { id: 'per-2', dni: '45871236', pedido: 'cv', archivo: 'CV_Jose_Quispe.pdf', subidoPor: 'José Quispe Rojas', fecha: haceDias(14, '09:12') },
-  ],
-}));
-
-export const usePersonales = () => almacenPersonales.usar();
+export const almacenPersonales=crearAlmacen<EstadoPersonales>(()=>({pedidos:[],archivos:[]}));
+export const estadoPersonales=crearAlmacen<{error:string|null;cargando:boolean}>(()=>({error:null,cargando:false}));
+export const usePersonales=()=>almacenPersonales.usar();
+let lectura=0;
+export async function cargarPersonales(){
+ const token=leerSesion()?.token,actual=++lectura;if(!token)return;
+ estadoPersonales.escribir({error:null,cargando:true});
+ try{const estado=await pedir<EstadoPersonales>('/personales');if(actual===lectura){almacenPersonales.escribir(estado);estadoPersonales.escribir({error:null,cargando:false});}}
+ catch(e){if(actual===lectura)estadoPersonales.escribir({error:(e as Error).message,cargando:false});}
+}
+async function mutar(ruta:string,method:string,datos?:unknown){
+ const estado=await pedir<EstadoPersonales>(ruta,{method,body:datos?JSON.stringify(datos):undefined});lectura++;almacenPersonales.escribir(estado);
+}
+escucharActualizaciones('personales',()=>void cargarPersonales());
+if(typeof window!=='undefined')window.addEventListener(AVISO_SESION,()=>{
+ lectura++;almacenPersonales.escribir({pedidos:[],archivos:[]});estadoPersonales.escribir({error:null,cargando:false});
+ if(leerSesion()?.token)void cargarPersonales();
+});
 
 /** Pedidos del colaborador (los tres de siempre y los de RR. HH.) con su archivo, si ya lo subió. */
 export function pedidosDe(estado: EstadoPersonales, dni: string) {
@@ -81,50 +92,13 @@ export function pedidosDe(estado: EstadoPersonales, dni: string) {
   return pedidos.map((p) => ({ ...p, entregado: estado.archivos.find((a) => a.dni === dni && a.pedido === p.id) }));
 }
 
-/** El colaborador sube (o cambia) el archivo de un pedido. */
-export function subirPersonal(dni: string, pedido: string, archivo: string, usuario: string) {
-  almacenPersonales.escribir((e) => ({
-    ...e,
-    archivos: [{ id: `per-${Date.now()}`, dni, pedido, archivo, subidoPor: usuario, fecha: ahoraIso() }, ...e.archivos.filter((a) => !(a.dni === dni && a.pedido === pedido))],
-  }));
-}
 
-/** RR. HH. quita un archivo: el pedido vuelve a quedar pendiente para que lo suba de nuevo. */
-export function quitarPersonal(id: string) {
-  almacenPersonales.escribir((e) => ({ ...e, archivos: e.archivos.filter((a) => a.id !== id) }));
+/** La confirmación llega solo después de guardar el contenido en el servidor. */
+export async function subirPersonal(dni:string,pedido:string,archivo:string,_usuario:string){
+ const contenido=await leerArchivoParaServidor(archivo);
+ await mutar('/personales/archivos','POST',{dni,pedido,nombre:archivo,contenido});
 }
-
-/** RR. HH. pide un documento más. */
-export function pedirPersonal(dni: string, nombre: string, formato: FormatoPersonal, nota: string, usuario: string) {
-  almacenPersonales.escribir((e) => ({
-    ...e,
-    pedidos: [...e.pedidos, { id: `ped-${Date.now()}`, dni, nombre, formato, nota: nota || undefined, pedidoPor: usuario, fecha: ahoraIso() }],
-  }));
-}
-
-/**
- * RR. HH. corrige un pedido (nombre, formato o indicaciones). Si cambia el formato y el archivo
- * ya subido no lo cumple, se quita para que el colaborador lo suba en el formato correcto.
- */
-export function editarPedido(dni: string, id: string, nombre: string, formato: FormatoPersonal, nota: string) {
-  almacenPersonales.escribir((e) => ({
-    pedidos: conCambio(e.pedidos, dni, id, { nombre, formato, nota: nota || undefined }),
-    archivos: e.archivos.filter((a) => a.dni !== dni || a.pedido !== id || FORMATOS[formato].patron.test(a.archivo)),
-  }));
-}
-
-/** Aplica un cambio a un pedido; si es uno de los de siempre, guarda la versión propia del colaborador. */
-function conCambio(pedidos: EstadoPersonales['pedidos'], dni: string, id: string, cambio: Partial<PedidoPersonal>) {
-  const base = PEDIDOS_BASE.find((b) => b.id === id);
-  if (!base) return pedidos.map((p) => (p.id === id ? { ...p, ...cambio } : p));
-  const actual = pedidos.find((p) => p.dni === dni && p.base && p.id === id) ?? { ...base, dni };
-  return [...pedidos.filter((p) => !(p.dni === dni && p.base && p.id === id)), { ...actual, ...cambio }];
-}
-
-/** RR. HH. cancela un pedido (y su archivo, si ya lo había subido). */
-export function cancelarPedido(dni: string, id: string) {
-  almacenPersonales.escribir((e) => ({
-    pedidos: PEDIDOS_BASE.some((b) => b.id === id) ? conCambio(e.pedidos, dni, id, { quitado: true }) : e.pedidos.filter((p) => p.id !== id),
-    archivos: e.archivos.filter((a) => a.dni !== dni || a.pedido !== id),
-  }));
-}
+export const quitarPersonal=(id:string)=>mutar(`/personales/archivos/${encodeURIComponent(id)}`,'DELETE');
+export const pedirPersonal=(dni:string,nombre:string,formato:FormatoPersonal,nota:string,_usuario:string)=>mutar('/personales/pedidos','POST',{dni,nombre,formato,nota});
+export const editarPedido=(dni:string,id:string,nombre:string,formato:FormatoPersonal,nota:string)=>mutar(`/personales/pedidos/${encodeURIComponent(id)}`,'PATCH',{dni,nombre,formato,nota});
+export const cancelarPedido=(dni:string,id:string)=>mutar(`/personales/pedidos/${encodeURIComponent(id)}`,'PATCH',{dni,cancelar:true});

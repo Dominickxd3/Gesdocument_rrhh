@@ -4,7 +4,9 @@ import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import {
   PLAZO_PRESENTAR,
-  SUSTENTOS,
+  ayudaTipo,
+  sustentosCompletos,
+  sustentosPara,
   TIPOS_DESCANSO,
   diasPeriodo,
   fechaCorta,
@@ -47,9 +49,11 @@ const VACIO: DatosAviso = {
   sustentos: {},
 };
 
-function Adjunto({ etiqueta, obligatorio, archivo, alElegir, alQuitar }: {
+function Adjunto({ etiqueta, obligatorio, ayuda, archivo, alElegir, alQuitar }: {
   etiqueta: string;
   obligatorio: boolean;
+  /** Qué debe tener el documento y por qué se pide en este caso. */
+  ayuda?: string;
   archivo?: string;
   alElegir: (nombre: string) => void;
   alQuitar: () => void;
@@ -63,6 +67,7 @@ function Adjunto({ etiqueta, obligatorio, archivo, alElegir, alQuitar }: {
           {etiqueta}
           {obligatorio && <span className="dm-obligatorio"> · obligatorio para revisar</span>}
         </strong>
+        {ayuda && <small className="dm-sustento-ayuda">{ayuda}</small>}
         <small>{archivo ?? 'PDF o imagen'}</small>
       </div>
       <input
@@ -101,7 +106,8 @@ export function VentanaRegistro({ visible, modo, trabajadorFijo, alCerrar, alGua
   const errores = validarAviso(datos);
   const error = (campo: keyof DatosAviso) => (intentado ? errores[campo] : undefined);
   const dias = diasPeriodo(datos.inicio, datos.fin);
-  const conCertificado = !!datos.sustentos.certificado;
+  const pedidos = sustentosPara(datos.tipo, dias);
+  const conCertificado = sustentosCompletos(datos);
 
   const ponerSustento = (tipo: TipoSustento, nombre?: string) =>
     setDatos((d) => {
@@ -181,6 +187,7 @@ export function VentanaRegistro({ visible, modo, trabajadorFijo, alCerrar, alGua
                 </button>
               ))}
             </div>
+            <small className="pp-campo__ayuda">{ayudaTipo(datos.tipo)}</small>
           </div>
           <div className="dm-rejilla-fechas">
             <label className="pp-campo">
@@ -227,11 +234,12 @@ export function VentanaRegistro({ visible, modo, trabajadorFijo, alCerrar, alGua
             <span>2</span> Sustentos
           </h3>
           <ul className="dm-sustentos">
-            {SUSTENTOS.map((s) => (
+            {pedidos.map((s) => (
               <Adjunto
                 key={s.tipo}
                 etiqueta={s.etiqueta}
                 obligatorio={s.obligatorio}
+                ayuda={[s.motivo, s.ayuda].filter(Boolean).join(' ')}
                 archivo={datos.sustentos[s.tipo]}
                 alElegir={(nombre) => ponerSustento(s.tipo, nombre)}
                 alQuitar={() => ponerSustento(s.tipo)}
@@ -241,7 +249,7 @@ export function VentanaRegistro({ visible, modo, trabajadorFijo, alCerrar, alGua
           {!conCertificado && (
             <p className="dm-aviso-plazo">
               <i className="pi pi-clock" aria-hidden="true" />
-              Puedes enviar el aviso ahora y subir el certificado después: tienes {PLAZO_PRESENTAR} días hábiles (hasta el{' '}
+              Puedes enviar el aviso ahora y subir los documentos obligatorios después: tienes {PLAZO_PRESENTAR} días hábiles (hasta el{' '}
               {fechaCorta(sumarDiasHabiles(HOY, PLAZO_PRESENTAR))}).
             </p>
           )}

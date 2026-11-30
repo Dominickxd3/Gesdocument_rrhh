@@ -1,10 +1,14 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { borrarSesion, guardarSesion, leerSesion } from './almacenSesion';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { actualizarDatosSesion, borrarSesion, guardarSesion, leerSesion } from './almacenSesion';
+import { avisarSesion } from './eventosSesion';
 import type { Credenciales, ServicioAutenticacion, UsuarioSesion } from './tipos';
 
 interface ValorContextoSesion {
   usuario: UsuarioSesion | null;
+  validandoSesion: boolean;
   iniciarSesion: (credenciales: Credenciales, recordar: boolean) => Promise<void>;
+  /** Ingreso con Google (credencial = token de identidad de Google). */
+  iniciarSesionGoogle: (credencial: string, recordar?: boolean) => Promise<void>;
   cerrarSesion: () => void;
   /** Recién inició sesión: se muestra una pantalla breve de carga mientras se arma su espacio. */
   recienIngresado: boolean;
@@ -29,6 +33,18 @@ export function ProveedorSesion({ servicio, children }: PropiedadesProveedorSesi
     return vigente;
   });
 
+  const [validandoSesion,setValidandoSesion]=useState(!!leerSesion()?.token && !!servicio.refrescarSesion);
+  useEffect(()=>{
+    let vigente=true;const guardado=leerSesion();
+    if(guardado?.token && servicio.refrescarSesion) {
+      void servicio.refrescarSesion(guardado).then(actual=>{if(vigente){actualizarDatosSesion(actual);setUsuario(actual);}})
+        .catch(()=>{if(vigente){borrarSesion();setUsuario(null);}})
+        .finally(()=>{if(vigente)setValidandoSesion(false);});
+    }else setValidandoSesion(false);
+    return ()=>{vigente=false;};
+  },[servicio]);
+  useEffect(()=>{if(!validandoSesion)avisarSesion();},[usuario?.token,validandoSesion]);
+
   const [recienIngresado, setRecienIngresado] = useState(false);
   const terminarIngreso = useCallback(() => setRecienIngresado(false), []);
 
@@ -42,14 +58,25 @@ export function ProveedorSesion({ servicio, children }: PropiedadesProveedorSesi
     [servicio],
   );
 
+  const iniciarSesionGoogle = useCallback(
+    async (credencial: string, recordar = false) => {
+      if (!servicio.iniciarConGoogle) throw new Error('El ingreso con Google no está disponible.');
+      const usuarioValidado = await servicio.iniciarConGoogle(credencial);
+      guardarSesion(usuarioValidado, recordar);
+      setRecienIngresado(true);
+      setUsuario(usuarioValidado);
+    },
+    [servicio],
+  );
+
   const cerrarSesion = useCallback(() => {
     borrarSesion();
     setUsuario(null);
   }, []);
 
   const valor = useMemo(
-    () => ({ usuario, iniciarSesion, cerrarSesion, recienIngresado, terminarIngreso }),
-    [usuario, iniciarSesion, cerrarSesion, recienIngresado, terminarIngreso],
+    () => ({ usuario, validandoSesion, iniciarSesion, iniciarSesionGoogle, cerrarSesion, recienIngresado, terminarIngreso }),
+    [usuario, validandoSesion, iniciarSesion, iniciarSesionGoogle, cerrarSesion, recienIngresado, terminarIngreso],
   );
 
   return <ContextoSesion.Provider value={valor}>{children}</ContextoSesion.Provider>;

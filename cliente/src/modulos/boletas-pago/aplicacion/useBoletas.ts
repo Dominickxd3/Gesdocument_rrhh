@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
+import { useVersionBoletas } from './repositorioBoletas';
 import { leerFiltroDeEnlace } from '@/compartido/navegacion/filtroDeEnlace';
 import {
   calcularResumen,
@@ -22,6 +24,11 @@ const FILTROS_INICIALES: FiltrosBoletas = { busqueda: '', area: null, estado: 't
 
 /** Estado y casos de uso de la pantalla de boletas (servicio de aplicación del cliente). */
 export function useBoletas(repositorio: RepositorioBoletas) {
+  const {token}=useUsuarioActual();
+  const versionBoletas=useVersionBoletas();
+  const [error,setError]=useState<string|null>(null);
+  const [intento,setIntento]=useState(0);
+  const peticion=useRef(0);
   const [configuracion, setConfiguracion] = useState<ConfiguracionBoletas | null>(null);
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
   const [periodo, setPeriodo] = useState<Periodo | null>(null);
@@ -34,25 +41,27 @@ export function useBoletas(repositorio: RepositorioBoletas) {
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    void repositorio.obtenerConfiguracion().then(setConfiguracion);
-    void repositorio.listarPeriodos().then((lista) => {
-      setPeriodos(lista);
-      const delEnlace = lista.find((p) => p.anio === enlace.anio && p.mes === enlace.mes);
-      setPeriodo(delEnlace ?? lista.find((p) => p.estado === 'cerrado') ?? lista[0] ?? null);
-    });
-  }, [repositorio, enlace]);
+    let vigente=true;setCargando(true);setError(null);setBoletas([]);setPeriodo(null);setConfiguracion(null);
+    void Promise.all([repositorio.obtenerConfiguracion(),repositorio.listarPeriodos()]).then(([config,lista])=>{
+      if(!vigente)return;setConfiguracion(config);setPeriodos(lista);
+      const delEnlace=lista.find(p=>p.anio===enlace.anio && p.mes===enlace.mes);
+      setPeriodo(delEnlace??lista.find(p=>p.estado==='cerrado')??lista[0]??null);
+      if(!lista.length)setCargando(false);
+    }).catch(e=>{if(vigente){setError((e as Error).message);setCargando(false);}});
+    return ()=>{vigente=false;};
+  },[repositorio,enlace,token,intento]);
 
-  const cargar = useCallback(async () => {
-    if (!periodo) return;
-    setCargando(true);
-    setBoletas(await repositorio.listarBoletas(periodo));
-    setSeleccion([]);
-    setCargando(false);
-  }, [periodo, repositorio]);
-
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  const cargar=useCallback(async()=>{
+    if(!periodo)return;
+    const actual=++peticion.current;setCargando(true);setError(null);
+    try {
+      const lista=await repositorio.listarBoletas(periodo);
+      if(actual===peticion.current){setBoletas(lista);setSeleccion([]);}
+    }catch(e){if(actual===peticion.current){setBoletas([]);setError((e as Error).message);}throw e;}
+    finally{if(actual===peticion.current)setCargando(false);}
+  },[periodo,repositorio,token]);
+  useEffect(()=>{void cargar().catch(()=>undefined);return ()=>{peticion.current++;};},[cargar,versionBoletas]);
+  const reintentar=useCallback(()=>setIntento(n=>n+1),[]);
 
   const cambiarPeriodo = useCallback(
     (clave: string) => {
@@ -111,11 +120,16 @@ export function useBoletas(repositorio: RepositorioBoletas) {
   );
 
   const revertirFirma = useCallback(
-    async (boleta: Boleta) => {
+    async (boleta: Boleta, motivo: string) => {
       if (!periodo) return;
-      await repositorio.revertirFirma(periodo, boleta.id);
+      await repositorio.revertirFirma(periodo, boleta.id, motivo);
+      // Queda pendiente y se reenvía al colaborador.
       setBoletas((actuales) =>
-        actuales.map((b) => (b.id === boleta.id ? { ...b, firma: 'pendiente', fechaFirma: null } : b)),
+        actuales.map((b) =>
+          b.id === boleta.id
+            ? { ...b, firma: 'pendiente', fechaFirma: null, firmaColaborador: null, estadoEnvio: 'enviado', fechaEnvio: new Date().toISOString() }
+            : b,
+        ),
       );
     },
     [periodo, repositorio],
@@ -123,6 +137,8 @@ export function useBoletas(repositorio: RepositorioBoletas) {
 
   return {
     configuracion,
+    error,
+    reintentar,
     periodos,
     periodo,
     cambiarPeriodo,

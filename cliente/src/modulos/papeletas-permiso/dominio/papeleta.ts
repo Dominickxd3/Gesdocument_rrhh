@@ -20,6 +20,19 @@ export const TIPOS_PERMISO: { valor: TipoPermiso; etiqueta: string; icono: strin
 export const etiquetaTipo = (tipo: TipoPermiso | null) =>
   tipo ? (TIPOS_PERMISO.find((t) => t.valor === tipo)?.etiqueta ?? tipo) : 'Sin condición';
 
+/** "A considerar" para mostrar: el texto real si lo hay; si no, la etiqueta del tipo. */
+export const textoConsiderar = (p: { tipo: TipoPermiso | null; consideracion?: string }) => p.consideracion || etiquetaTipo(p.tipo);
+
+/** Interpreta el texto "A considerar" del sistema real como uno de los tipos de la plataforma (para filtrar). */
+export function tipoDesdeTexto(texto: string): TipoPermiso | null {
+  const t = texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+  if (!t.trim()) return null;
+  if (t.includes('VACACI')) return 'medio_dia_vacaciones';
+  if (t.includes('COMISI')) return 'comision';
+  if (t.includes('COMPENS')) return 'compensacion';
+  return 'otros';
+}
+
 export interface Trabajador {
   dni: string;
   nombre: string;
@@ -39,16 +52,23 @@ export interface EventoHistorial {
 export interface Papeleta {
   id: string;
   numero: number;
+  soloConsulta?: boolean;
   /** Fecha del permiso, AAAA-MM-DD. */
   fecha: string;
   trabajador: Trabajador;
   tipo: TipoPermiso | null;
+  /** "A considerar" tal como viene del sistema de papeletas real (si existe, se muestra en lugar del tipo). */
+  consideracion?: string;
+  /** Papeletas de vacaciones del sistema real: rango de días. */
+  vacaciones?: { desde: string; hasta: string } | null;
   motivo: string;
   observaciones: string;
   /** HH:mm */
   salida: string;
   /** HH:mm; null = no retorna en el día. */
   retorno: string | null;
+  /** Duración registrada en el sistema de origen (HH:mm:ss). */
+  tiempo?: string | null;
   estado: EstadoPapeleta;
   historial: EventoHistorial[];
   /** Registro de Seguridad en la puerta (CUS18); solo en papeletas aprobadas. */
@@ -119,9 +139,9 @@ export const puedeImprimir = (p: Papeleta) => p.estado === 'aprobada';
 export const numeroPapeleta = (numero: number) => String(numero).padStart(4, '0');
 
 /** Aprobada por RR. HH. y aún sin la firma del colaborador. */
-export const faltaFirmaColaborador = (p: Papeleta) => p.estado === 'aprobada' && !p.firmaColaborador;
-export const puedeEditar = (p: Papeleta) => p.estado === 'pendiente';
-export const puedeResolver = (p: Papeleta) => p.estado === 'pendiente';
+export const faltaFirmaColaborador = (p: Papeleta) => !p.soloConsulta && p.estado === 'aprobada' && !p.firmaColaborador;
+export const puedeEditar = (p: Papeleta) => !p.soloConsulta && p.estado === 'pendiente';
+export const puedeResolver = (p: Papeleta) => !p.soloConsulta && p.estado === 'pendiente';
 
 export interface ResumenPapeletas {
   pendientes: number;

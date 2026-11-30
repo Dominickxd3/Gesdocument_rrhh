@@ -3,7 +3,7 @@ import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import { Checkbox } from 'primereact/checkbox';
 import {
-  SUSTENTOS,
+  sustentosPara,
   diasPeriodo,
   etiquetaTipo,
   fechaCorta,
@@ -163,7 +163,7 @@ export function VentanaDetalle(props: Propiedades) {
         <section>
           <h3 className="pp-panel__subtitulo">Sustentos</h3>
           <ul className="dm-sustentos">
-            {SUSTENTOS.map((s) => {
+            {sustentosPara(d.tipo, diasPeriodo(d.inicio, d.fin)).map((s) => {
               const archivo = sustentos[s.tipo];
               return (
                 <li key={s.tipo} className={archivo ? 'es-recibido' : ''}>

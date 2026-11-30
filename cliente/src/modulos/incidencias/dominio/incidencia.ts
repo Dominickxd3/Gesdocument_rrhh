@@ -51,6 +51,8 @@ export interface Incidencia {
   estado: EstadoIncidencia;
   memorandum: Memorandum | null;
   actuaciones: Actuacion[];
+  /** Versión en la base (evita pisar cambios de otra persona). Ausente en los datos de prueba. */
+  revision?: number;
 }
 
 export const TEXTO_ACTUACION: Record<Actuacion['tipo'], { texto: string; icono: string }> = {

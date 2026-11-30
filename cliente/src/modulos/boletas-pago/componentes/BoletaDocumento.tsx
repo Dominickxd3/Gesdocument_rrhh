@@ -34,7 +34,7 @@ export function BoletaDocumento({ boleta, empresa, firmaEmpleador, controlFirma,
 
   return (
     <HojaEscalable zoom={zoom}>
-      <article className="boleta-pdf" aria-label={`Boleta de pago de ${boleta.trabajador}`}>
+      <article data-archivo-categoria="boletas" data-archivo-id={boleta.id} data-archivo-dni={boleta.dni} className="boleta-pdf" aria-label={`Boleta de pago de ${boleta.trabajador}`}>
         <header className="boleta-pdf__encabezado">
           <img src="/logo-boleta.png" alt="" className="boleta-pdf__logo" />
           <div className="boleta-pdf__empresa">

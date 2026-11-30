@@ -223,3 +223,9 @@
   .ilustracion-gestion-documental * { animation: none !important; }
   .ilu-sello__check { stroke-dashoffset: 0; }
 }
+
+/* Separador «o» y botón oficial de Google. */
+.formulario-inicio-sesion__separador { display: flex; align-items: center; gap: 12px; color: #6b7280; font-size: 0.85rem; }
+.formulario-inicio-sesion__separador::before, .formulario-inicio-sesion__separador::after { content: ""; flex: 1; height: 1px; background: #e5e7eb; }
+.boton-google { display: flex; justify-content: center; min-height: 44px; width: 100%; }
+.formulario-inicio-sesion__admin { align-self: center; background: none; border: 0; padding: 4px; font: inherit; font-size: 0.85rem; cursor: pointer; }

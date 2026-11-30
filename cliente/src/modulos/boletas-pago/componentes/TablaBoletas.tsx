@@ -8,8 +8,6 @@ import { InsigniaEnvio, InsigniaEstado } from './EstadoBoleta';
 interface PropiedadesTablaBoletas {
   boletas: Boleta[];
   cargando: boolean;
-  seleccion: Boleta[];
-  alSeleccionar: (seleccion: Boleta[]) => void;
   alAbrir: (boleta: Boleta) => void;
   alEnviar: (boleta: Boleta) => void;
   alCopiarEnlace: (boleta: Boleta) => void;
@@ -18,12 +16,6 @@ interface PropiedadesTablaBoletas {
 }
 
 const FILAS_POR_PAGINA = 15;
-
-/**
- * Solo se seleccionan las boletas sin firmar: las que no se enviaron
- * y las enviadas sin firmar (p. ej. porque venció el enlace de firma).
- */
-const esSeleccionable = (boleta: Boleta) => boleta.firma !== 'firmada';
 
 interface PropiedadesBotonAccion {
   icono: string;
@@ -52,8 +44,6 @@ function BotonAccion({ icono, etiqueta, alPresionar }: PropiedadesBotonAccion) {
 export function TablaBoletas({
   boletas,
   cargando,
-  seleccion,
-  alSeleccionar,
   alAbrir,
   alEnviar,
   alCopiarEnlace,
@@ -76,7 +66,7 @@ export function TablaBoletas({
       return (
         <div className="acciones-fila">
           <BotonAccion icono="pi pi-eye" etiqueta="Ver boleta" alPresionar={() => alAbrir(boleta)} />
-          <BotonAccion icono="pi pi-replay" etiqueta="Revertir firma" alPresionar={() => alRevertirFirma(boleta)} />
+          <BotonAccion icono="pi pi-replay" etiqueta="Anular firma y reenviar" alPresionar={() => alRevertirFirma(boleta)} />
         </div>
       );
     }
@@ -108,10 +98,6 @@ export function TablaBoletas({
         value={boletas}
         dataKey="id"
         loading={cargando}
-        selectionMode="checkbox"
-        selection={seleccion}
-        onSelectionChange={(e) => alSeleccionar((e.value as Boleta[]).filter(esSeleccionable))}
-        isDataSelectable={(e) => esSeleccionable(e.data as Boleta)}
         onRowClick={(e) => alAbrir(e.data as Boleta)}
         rowClassName={() => 'fila-boleta'}
         first={primera}
@@ -124,7 +110,6 @@ export function TablaBoletas({
         emptyMessage={mensajeVacio}
         className="tabla-boletas"
       >
-        <Column selectionMode="multiple" headerStyle={{ width: '3.25rem' }} />
         <Column field="dni" header="DNI" sortable className="columna-dni" />
         <Column field="trabajador" header="Trabajador" sortable className="columna-trabajador" />
         <Column field="area" header="Área" sortable className="columna-area" />

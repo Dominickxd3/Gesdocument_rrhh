@@ -15,6 +15,7 @@ const ACCIONES: Record<EventoDocumento['accion'], { texto: string; icono: string
   corregido: { texto: 'lo corrigió', icono: 'pi pi-replay' },
   retirado: { texto: 'retiró el envío', icono: 'pi pi-undo' },
   firmado: { texto: 'lo firmó electrónicamente', icono: 'pi pi-check' },
+  anulado: { texto: 'lo anuló', icono: 'pi pi-ban' },
 };
 
 interface Propiedades {
@@ -34,6 +35,8 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
   const [viendo, setViendo] = useState(false);
   const [acepto, setAcepto] = useState(false);
   const [firmando, setFirmando] = useState(false);
+  // Recién firmado: se muestra el documento firmado y esa misma vista se guarda en la carpeta de red.
+  const [archivar, setArchivar] = useState(false);
   if (!d) return null;
 
   const estado = infoEstado(d.estado);
@@ -74,6 +77,16 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
             <div>
               <strong>Firmado por {firma.usuario}</strong>
               <small>{momento(firma.fecha)}</small>
+            </div>
+          </div>
+        )}
+        {d.estado === 'anulado' && ultimoEvento(d, 'anulado') && (
+          <div className="dm-resolucion es-rechazado">
+            <i className="pi pi-ban" aria-hidden="true" />
+            <div>
+              <strong>Anulado por {ultimoEvento(d, 'anulado')!.usuario}</strong>
+              <small>{momento(ultimoEvento(d, 'anulado')!.fecha)}</small>
+              {ultimoEvento(d, 'anulado')!.nota && <p>“{ultimoEvento(d, 'anulado')!.nota}”</p>}
             </div>
           </div>
         )}
@@ -119,7 +132,10 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
           )}
         </dl>
 
-        <Button label="Ver documento" icon="pi pi-eye" outlined className="pp-boton-secundario dm-boton-ancho" onClick={() => setViendo(true)} />
+        {/* Firmado y visto por RR. HH.: «Ver documento» va abajo, junto a «Anular documento». */}
+        {!(esRrhh && d.estado === 'firmado') && (
+          <Button label="Ver documento" icon="pi pi-eye" outlined className="pp-boton-secundario dm-boton-ancho" onClick={() => setViendo(true)} />
+        )}
 
         {esRrhh && (
           <section>
@@ -152,6 +168,15 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
             </div>
           </footer>
         )}
+        {esRrhh && d.estado === 'firmado' && (
+          <footer className="pp-panel__pie">
+            <small className="dm-pie-ayuda">¿Tiene un error? Anúlalo y prepara uno nuevo para que lo firme otra vez.</small>
+            <div className="pp-panel__decision">
+              <Button label="Anular documento" icon="pi pi-ban" outlined severity="danger" onClick={() => acciones.alGestionar?.(d, 'anular')} />
+              <Button label="Ver documento" icon="pi pi-eye" className="pp-boton-principal" onClick={() => setViendo(true)} />
+            </div>
+          </footer>
+        )}
         {esRrhh && (d.estado === 'pendiente_firma' || d.estado === 'observado') && (
           <footer className="pp-panel__pie">
             {d.estado === 'pendiente_firma' && <small className="dm-pie-ayuda">¿Lo enviaste con un error? Corrígelo antes de que lo firme o retira el envío.</small>}
@@ -177,7 +202,13 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
           </footer>
         )}
       </div>
-      <VistaDocumento documento={d} visible={viendo} alCerrar={() => setViendo(false)} />
+      <VistaDocumento
+        documento={d}
+        visible={viendo}
+        alCerrar={() => setViendo(false)}
+        archivarAlMostrar={archivar}
+        alArchivar={() => setArchivar(false)}
+      />
       <VistaDocumento
         documento={d}
         visible={firmando}
@@ -185,6 +216,10 @@ export function VentanaDocumento({ documento: d, modo, alCerrar, ...acciones }: 
         alFirmar={(imagen, croquis) => {
           setFirmando(false);
           acciones.alFirmar?.(d, imagen, croquis);
+          if (d.origen.tipo !== 'archivo') {
+            setArchivar(true);
+            setViendo(true);
+          }
         }}
       />
     </Dialog>

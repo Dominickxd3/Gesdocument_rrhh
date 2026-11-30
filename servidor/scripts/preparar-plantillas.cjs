@@ -1,0 +1,11 @@
+const fs=require('fs'),path=require('path'),esbuild=require('../../cliente/node_modules/esbuild'),dotenv=require('dotenv');
+const raiz=path.resolve(__dirname,'../..');
+const archivoEnv=path.join(raiz,'cliente/.env.local');
+const archivoPublico=path.join(raiz,'cliente/configuracion-publica.local.json');
+const respaldo=fs.existsSync(archivoPublico)?JSON.parse(fs.readFileSync(archivoPublico,'utf8')):{};
+const env={...respaldo,...(fs.existsSync(archivoEnv)?dotenv.parse(fs.readFileSync(archivoEnv,'utf8')):{})};
+const clavesPublicas=['VITE_REPRESENTANTE_LEGAL','VITE_DNI_REPRESENTANTE_LEGAL','VITE_GERENTE_ADMINISTRATIVO','VITE_DNI_GERENTE_ADMINISTRATIVO','VITE_PIE_DOCUMENTOS','VITE_GERENTE_GENERAL','VITE_DNI_GERENTE_GENERAL','VITE_RUC_EMPRESA','VITE_FIRMA_GERENTE_GENERAL','VITE_WHATSAPP_SISTEMAS'];
+const publico=Object.fromEntries(Object.entries(env).filter(([k])=>clavesPublicas.includes(k)));
+fs.mkdirSync(path.join(raiz,'servidor/privado'),{recursive:true});
+esbuild.buildSync({stdin:{contents:`import React from 'react';import{renderToStaticMarkup}from'react-dom/server';import{HojasIngreso}from'./cliente/src/modulos/documentos/componentes/HojasIngreso';export{armarContrato}from'./cliente/src/modulos/documentos/dominio/plantillaContrato';export{armarAdenda,adendaVendedorDeContrato}from'./cliente/src/modulos/documentos/dominio/plantillaAdenda';export{REGLAMENTO_INTERNO}from'./cliente/src/modulos/documentos/dominio/reglamentoInterno';export const ingreso=(tipo,datos)=>renderToStaticMarkup(React.createElement(HojasIngreso,{tipo,datos,marca:null,firma:null}));`,resolveDir:raiz,loader:'tsx'},bundle:true,platform:'node',format:'cjs',outfile:path.join(raiz,'servidor/privado/plantillas.cjs'),define:{'import.meta.env':JSON.stringify(publico)},alias:{'@':path.join(raiz,'cliente/src')},nodePaths:[path.join(raiz,'cliente/node_modules')],loader:{'.css':'empty'},logLevel:'silent'});
+console.log('Plantillas de archivo preparadas con los mismos textos de la aplicación.');

@@ -89,7 +89,7 @@ export function TablaPapeletas({
         />
       </div>
     ) : (
-      <InsigniaEstado estado={p.estado} />
+      <div><InsigniaEstado estado={p.estado} />{p.soloConsulta && <small>Histórica · Solo consulta</small>}</div>
     );
 
   const vacio = (

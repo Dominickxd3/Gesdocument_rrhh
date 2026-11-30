@@ -13,7 +13,16 @@ import { montoSoles } from '@/compartido/formato/montos';
 import { useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
 import { MODALIDAD_CORTA } from '@/modulos/trabajadores/dominio/trabajador';
 import { TIPOS_DOCUMENTO, type Documento, type TipoDocumento } from '../dominio/documento';
-import { CLAUSULAS_ESPECIALES, MOTIVOS_ADENDA, clausulasSugeridas, type ClausulaEspecial, type MotivoAdenda } from '../dominio/plantillaAdenda';
+import {
+  ADENDAS_OBLIGACIONES,
+  CLAUSULAS_ESPECIALES,
+  MOTIVOS_ADENDA,
+  adendaObligacionesPara,
+  buscarAdendaObligaciones,
+  clausulasSugeridas,
+  type ClausulaEspecial,
+  type MotivoAdenda,
+} from '../dominio/plantillaAdenda';
 import { datosAdenda, datosContrato } from '../aplicacion/almacenDocumentos';
 import { calcularHasta } from '../dominio/plantillaContrato';
 import { CamposContrato, contratoCompleto, contratoInicial, type FormularioContrato } from './CamposContrato';
@@ -24,18 +33,21 @@ interface Propiedades {
   /** Tipo con el que se abre (p. ej. al preparar un documento faltante del expediente). */
   tipoInicial?: TipoDocumento;
   alCerrar: () => void;
-  alCrear: (datos: Pick<Documento, 'dni' | 'trabajador' | 'tipo' | 'origen' | 'adenda' | 'contrato'>, enviar: boolean) => void;
+  alCrear: (datos: Pick<Documento, 'dni' | 'trabajador' | 'tipo' | 'origen' | 'adenda' | 'contrato'>, enviar: boolean) => void | Promise<void>;
 }
 
 /** CUS42 generar desde plantilla / CUS43 cargar y clasificar un documento del trabajador. */
 export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerrar, alCrear }: Propiedades) {
   const trabajadores = useTrabajadores();
+  const [guardando,setGuardando]=useState(false);
   const [dni, setDni] = useState<string | null>(null);
   const [tipo, setTipo] = useState<TipoDocumento>('contrato');
   const [origen, setOrigen] = useState<'plantilla' | 'archivo'>('plantilla');
   const [archivo, setArchivo] = useState<string | null>(null);
   // Datos propios de la adenda (lo demás sale de la ficha del trabajador).
   const [motivo, setMotivo] = useState<MotivoAdenda>('cambio');
+  // Adenda de obligaciones: la del cargo del trabajador si tiene una; si no, la primera del catálogo.
+  const [obligaciones, setObligaciones] = useState<string>(ADENDAS_OBLIGACIONES[0].id);
   const [cargoNuevo, setCargoNuevo] = useState('');
   const [cambiaSueldo, setCambiaSueldo] = useState(true);
   const [sueldoNuevo, setSueldoNuevo] = useState<number | null>(null);
@@ -62,7 +74,19 @@ export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerr
 
   // Al elegir trabajador, el contrato parte de su cargo y su sueldo de la ficha.
   useEffect(() => {
-    setContrato(contratoInicial(trabajador?.contrato.cargo ?? '', trabajador?.contrato.remuneracion ?? null, hoyIso()));
+    const ficha = trabajador?.contrato;
+    setObligaciones(adendaObligacionesPara(ficha?.cargo || trabajador?.cargo || '')?.id ?? ADENDAS_OBLIGACIONES[0].id);
+    setContrato({
+      ...contratoInicial(ficha?.cargo || trabajador?.cargo || '', ficha?.remuneracion || null, hoyIso()),
+      confianza: ficha?.confianza ?? false,
+      asignacionFamiliar: ficha?.asignacionFamiliar ?? false,
+      horario1: ficha?.horario1 ?? '',
+      horario2: ficha?.horario2 ?? '',
+      funciones: ficha?.funciones?.join('\n') ?? '',
+      meses: ficha?.meses ?? 3,
+      adendaVendedor: ficha?.adendaVendedor ?? false,
+      adendaObligaciones: ficha?.adendaObligaciones ?? (ficha?.adendaVendedor ? 'vendedor' : null),
+    });
   }, [trabajador]);
 
   const esAdenda = tipo === 'adenda' && origen === 'plantilla';
@@ -78,9 +102,10 @@ export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerr
     setEspeciales((actuales) => [...new Set([...actuales.filter((e) => e === 'jornada_rotativa'), ...clausulasSugeridas(valor)])]);
   };
 
-  const crear = (enviar: boolean) => {
-    if (!trabajador) return;
-    alCrear(
+  const crear = async (enviar: boolean) => {
+    if (!trabajador || guardando) return;
+    setGuardando(true);
+    try { await alCrear(
       {
         dni: trabajador.dni,
         trabajador: trabajador.nombre,
@@ -95,6 +120,7 @@ export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerr
                 fechaFirma,
               }),
               motivo,
+              obligaciones: esVendedor ? obligaciones : undefined,
             }
           : undefined,
         contrato: esContrato
@@ -110,11 +136,12 @@ export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerr
               horario2: contrato.horario2.trim(),
               funciones: contrato.funciones.split('\n').map((f) => f.trim()).filter(Boolean),
               adendaVendedor: contrato.adendaVendedor,
+              adendaObligaciones: contrato.adendaVendedor ? (contrato.adendaObligaciones ?? undefined) : undefined,
             })
           : undefined,
       },
       enviar,
-    );
+    ); } finally {setGuardando(false);}
   };
 
   return (
@@ -129,8 +156,8 @@ export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerr
       footer={
         <div className="pp-ventana__pie">
           <Button label="Cancelar" text onClick={alCerrar} />
-          <Button label="Guardar borrador" outlined className="pp-boton-secundario" disabled={!listo} onClick={() => crear(false)} />
-          <Button label="Enviar para firma" icon="pi pi-send" className="pp-boton-principal" disabled={!listo} onClick={() => crear(true)} />
+          <Button label="Guardar borrador" outlined className="pp-boton-secundario" disabled={!listo || guardando} onClick={() => crear(false)} />
+          <Button label="Enviar para firma" loading={guardando} icon="pi pi-send" className="pp-boton-principal" disabled={!listo || guardando} onClick={() => crear(true)} />
         </div>
       }
     >
@@ -217,7 +244,19 @@ export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerr
                   </button>
                 ))}
               </div>
-              {esVendedor && <small className="pp-campo__ayuda">Se agregan las 14 obligaciones del vendedor y la cláusula de cobranzas del RIT (art. 92 inc. rr).</small>}
+              {esVendedor && (
+                <>
+                  <Dropdown
+                    value={obligaciones}
+                    options={ADENDAS_OBLIGACIONES}
+                    optionLabel="nombre"
+                    optionValue="id"
+                    onChange={(e) => setObligaciones(e.value)}
+                    aria-label="Adenda de obligaciones"
+                  />
+                  <small className="pp-campo__ayuda">{buscarAdendaObligaciones(obligaciones).ayuda}</small>
+                </>
+              )}
             </div>
 
             {!esVendedor && (

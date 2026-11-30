@@ -82,7 +82,7 @@ export class RepositorioBoletasPrueba implements RepositorioBoletas {
     return fecha;
   }
 
-  async revertirFirma(periodo: Periodo, id: string): Promise<void> {
+  async revertirFirma(periodo: Periodo, id: string, _motivo: string): Promise<void> {
     await esperar();
     const boleta = this.obtener(periodo).find((b) => b.id === id);
     if (boleta) {
@@ -101,7 +101,13 @@ export class RepositorioBoletasPrueba implements RepositorioBoletas {
     );
   }
 
-  async firmar(periodo: Periodo, id: string, firmaImagen: string): Promise<string> {
+  readonly permiteGestionar = true;
+
+  async obtenerFirma(periodo: Periodo, id: string): Promise<string | null> {
+    return this.obtener(periodo).find((b) => b.id === id)?.firmaColaborador ?? null;
+  }
+
+  async firmar(periodo: Periodo, id: string, firmaImagen: string, _dni?: string): Promise<string> {
     await esperar();
     const fecha = ahoraLocal();
     const boleta = this.obtener(periodo).find((b) => b.id === id);

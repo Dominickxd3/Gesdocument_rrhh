@@ -1,9 +1,9 @@
 import { ahoraLocal } from '@/compartido/formato/fechas';
-import { SIN_RANGO, enRango, mesActualHastaHoy, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
+import { SIN_RANGO, enRango, soloHoy, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
 import { ordenarPorTrabajador } from '@/compartido/formato/orden';
 import { useCallback, useMemo, useState } from 'react';
 import { leerFiltroDeEnlace } from '@/compartido/navegacion/filtroDeEnlace';
-import { almacenPapeletas } from './almacenPapeletas';
+import { almacenPapeletas, resolverPapeletas, crearPapeleta } from './almacenPapeletas';
 import type {
   DatosPapeleta,
   EventoHistorial,
@@ -33,20 +33,20 @@ const FILTROS_INICIALES: FiltrosPapeletas = {
   verAnuladas: false,
 };
 
-const USUARIO_ACTUAL = 'Usted (RRHH)';
+const USUARIO_PRUEBA = 'Usted (RRHH)';
 
 /**
  * Estado del prototipo de papeletas. Todo vive en memoria: los cambios
  * se pierden al recargar la página.
  */
-export function usePapeletas() {
+export function usePapeletas(usuario = USUARIO_PRUEBA) {
   // Compartidas con Control de salidas (Seguridad): ver almacenPapeletas.
   const papeletas = almacenPapeletas.usar();
   const setPapeletas = almacenPapeletas.escribir;
   // Si se llega desde el Inicio, ya viene filtrado por trabajador y periodo.
   const [filtros, setFiltros] = useState<FiltrosPapeletas>(() => {
     const e = leerFiltroDeEnlace();
-    return { ...FILTROS_INICIALES, busqueda: e.dni ?? '', fechas: e.desde ? { desde: e.desde, hasta: e.hasta ?? null } : mesActualHastaHoy() };
+    return { ...FILTROS_INICIALES, busqueda: e.dni ?? '', fechas: e.desde ? { desde: e.desde, hasta: e.hasta ?? null } : soloHoy() };
   });
   const [seleccion, setSeleccion] = useState<Papeleta[]>([]);
 
@@ -104,15 +104,20 @@ export function usePapeletas() {
   const registrar = (p: Papeleta, evento: Omit<EventoHistorial, 'usuario' | 'fecha'>, cambios: Partial<Papeleta>) => ({
     ...p,
     ...cambios,
-    historial: [...p.historial, { ...evento, usuario: USUARIO_ACTUAL, fecha: ahoraLocal() }],
+    historial: [...p.historial, { ...evento, usuario, fecha: ahoraLocal() }],
   });
 
+  /**
+   * Papeletas reales: la decisión se guarda en el servidor (GesdocumentRRHH) y vuelve la papeleta actualizada.
+   * Papeletas de prueba: se cambia en memoria. Restaurar (vuelve a pendiente) deshace la decisión de la plataforma.
+   */
   const cambiarEstado = useCallback(
-    (ids: string[], estado: Papeleta['estado'], accion: EventoHistorial['accion'], nota?: string) => {
-      setPapeletas((lista) => lista.map((p) => (ids.includes(p.id) ? registrar(p, { accion, nota }, { estado }) : p)));
+    async (ids: string[], estado: Papeleta['estado'], accion: EventoHistorial['accion'], nota?: string) => {
+      const enServidor = await resolverPapeletas(ids, estado === 'pendiente' ? null : estado, usuario, nota);
+      if (!enServidor) setPapeletas((lista) => lista.map((p) => (ids.includes(p.id) ? registrar(p, { accion, nota }, { estado }) : p)));
       setSeleccion([]);
     },
-    [],
+    [usuario],
   );
 
   const aprobar = useCallback((ids: string[]) => cambiarEstado(ids, 'aprobada', 'aprobada'), [cambiarEstado]);
@@ -125,7 +130,8 @@ export function usePapeletas() {
 
   /** Crea o edita. El número lo asigna "el servidor" (aquí: el siguiente libre). */
   const guardar = useCallback(
-    (datos: DatosPapeleta, id?: string): number => {
+    async (datos: DatosPapeleta, id?: string): Promise<number> => {
+      if(!id) { const creada=await crearPapeleta(datos,usuario); if(creada) return creada.numero; }
       if (id) {
         setPapeletas((lista) => lista.map((p) => (p.id === id ? registrar(p, { accion: 'editada' }, datos) : p)));
         return papeletas.find((p) => p.id === id)?.numero ?? 0;
@@ -136,12 +142,12 @@ export function usePapeletas() {
         id: `pp-${numero}`,
         numero,
         estado: 'pendiente',
-        historial: [{ accion: 'creada', usuario: USUARIO_ACTUAL, fecha: ahoraLocal() }],
+        historial: [{ accion: 'creada', usuario, fecha: ahoraLocal() }],
       };
       setPapeletas((lista) => [nueva, ...lista]);
       return numero;
     },
-    [papeletas],
+    [papeletas, usuario],
   );
 
   return {

@@ -34,13 +34,15 @@ Ubicada en `cliente/src/compartido/diseno/`.
 - Móvil (< 768 px): barra superior con botón de menú que abre la barra lateral como panel (`Sidebar` de PrimeReact).
 - Los enlaces se definen en `compartido/navegacion/elementosNavegacion.ts`.
 
-## Inicio de sesión (mockup)
+## Inicio de sesión con el usuario del ERP
 
 - Página en `/iniciar-sesion` (`cliente/src/modulos/autenticacion/`). Todas las demás rutas exigen sesión.
-- Por ahora la validación es **local**, para la presentación del mockup: `ServicioAutenticacionLocal` compara contra los usuarios de prueba de `modulos/autenticacion/infraestructura/usuariosPrueba.ts`.
+- El ingreso admite cuentas propias de la plataforma (contraseña protegida con scrypt) y Google, según la configuración del servidor. La conexión al ERP se mantiene para sincronizar datos; no determina por sí sola el rol del usuario en esta plataforma.
+- Solo entra quien está registrado y activo en `gd.Usuario`; de ahí salen su rol (`trabajador`, `rrhh`, `administrador`, `seguridad`) y su DNI (enlaza con su ficha).
+- El servidor entrega un token firmado (12 horas) con `SESION_SECRETO` de `servidor/.env`; el cliente lo envía en cada llamada (`Authorization: Bearer`). `GET /api/sesion/actual` devuelve los datos vigentes.
+- No se usan cuentas de prueba como respaldo de un inicio de sesión fallido.
 - La sesión se guarda en el navegador: con "Recordarme" 30 días (localStorage); sin él, hasta cerrar el navegador (sessionStorage).
-- El contrato está en `compartido/sesion/tipos.ts` (`ServicioAutenticacion`). Para el despliegue se crea una implementación HTTP contra Nest.js y se cambia solo en `aplicacion/Aplicacion.tsx`; los usuarios de prueba se eliminan.
-- Base de datos prevista para el despliegue: SQL Server con TypeORM.
+- El servidor valida el token, el rol vigente y la propiedad de cada documento. Conocer o modificar una URL no concede acceso.
 
 ## Boletas de pago (mockup)
 
@@ -55,7 +57,7 @@ Ubicada en `cliente/src/compartido/diseno/`.
 
 ## Roles y permisos (mockup)
 
-Usuarios de prueba (contraseña `Mockup2026`, salvo `admin` con `admin123` y `seguridad` con `seguridad123`, `jose` con `jose123` y `dortiz` con `Seguridad720`): `admin`, `maria.torres` y `carlos.ramirez` (RR. HH.), `jose` y `dortiz` (trabajadores) y `seguridad` (Prevencionista de Seguridad, sede Lima – Canto Bello).
+Las cuentas se crean en la plataforma o se vinculan con Google según la configuración del servidor. No hay contraseñas de prueba incorporadas en el código.
 
 | Rol | Ve |
 | --- | --- |
@@ -69,7 +71,7 @@ Usuarios de prueba (contraseña `Mockup2026`, salvo `admin` con `admin123` y `se
 ## Expediente digital (RF03, RF04, CUS40–CUS50)
 
 - RR. HH. entra a **Expedientes** y ve una fila por trabajador con sus documentos requeridos firmados, pendientes y observados; puede filtrar por área, situación y fecha. La pestaña "Todos los documentos" conserva la tabla general.
-- Al abrir un trabajador (`/documentos/expediente/:dni`) se ve su ficha, la lista de documentos requeridos (firmado, en curso o falta; con "Preparar" para los que faltan) y sus documentos agrupados por categoría.
+- Al abrir un trabajador (`/documentos/expediente/:id`) se ve su ficha, la lista de documentos requeridos (firmado, en curso o falta; con "Preparar" para los que faltan) y sus documentos agrupados por categoría.
 - El trabajador ve lo mismo en **Mi expediente**, solo con los documentos que RR. HH. ya le envió; desde ahí firma u observa.
 - El informe no detalla qué documentos son obligatorios. Se usaron los tipos existentes; la lista se ajusta en `modulos/documentos/dominio/documento.ts` (`CATEGORIAS_EXPEDIENTE` y `TIPOS_REQUERIDOS`).
 
@@ -88,6 +90,13 @@ Usuarios de prueba (contraseña `Mockup2026`, salvo `admin` con `admin123` y `se
 - Módulo `cliente/src/modulos/control-salidas/`. Muestra las papeletas **aprobadas por RR. HH.** de una sede y fecha (por defecto, la sede del usuario y hoy).
 - Al abrir una papeleta se ve la papeleta impresa ("Copia para Vigilancia", mismo formato oficial) y el detalle del colaborador (DNI, cargo, área, sede, jefe inmediato); ahí se registra la hora de salida observada y una nota opcional. "Imprimir papeleta" abre la vista previa con las dos copias.
 - Las papeletas se comparten entre módulos con `papeletas-permiso/aplicacion/almacenPapeletas.ts`, así lo que RR. HH. aprueba aparece al instante en Control de salidas.
+
+## Papeletas y boletas reales
+
+- **Lectura:** el servidor lee las papeletas de `DB_GP_Trabajos_TEST` (`TBL_GGHH_PapeletaPermiso`) y las boletas de `BoletaRRHH` (`boletas`, `trabajadores`) mediante vistas de solo lectura en `GesdocumentRRHH` (`gd.vw_PapeletasPermiso`, `gd.vw_BoletasRRHH`, `gd.vw_BoletaDetalleRRHH`, script `servidor/bd/07_papeletas_boletas.sql`). Nunca se escribe en esas dos bases.
+- **Lo hecho en la plataforma** se guarda en `GesdocumentRRHH`: aprobación/rechazo/anulación de RR. HH., firma del colaborador y control de salida de Seguridad (`gd.PapeletaGestion`), y firma de boletas (`gd.BoletaFirma`). Lo decidido en la plataforma manda sobre el estado del sistema anterior.
+- **API:** `GET /api/papeletas` (?dni, ?desde, ?hasta; sin dni, últimos 6 meses), `PATCH /api/papeletas/:id/estado`, `POST /api/papeletas/:id/firma`, `POST /api/papeletas/:id/salida`; `GET /api/boletas/periodos`, `GET /api/boletas` (?periodo=AAAAMM o ?dni), `GET|POST /api/boletas/:id/firma`. Módulos con contrato de repositorio + implementación SQL + servicio (`servidor/src/modulos/papeletas`, `boletas`).
+- **En la app:** con datos reales no se registran ni editan papeletas, ni se envían o revierten boletas (eso sigue en los sistemas actuales). Si el servidor no responde, se muestran datos de prueba con un aviso y «Reintentar».
 
 ## Sesión y perfil
 
@@ -119,3 +128,22 @@ Muchos trabajadores entran solo desde el teléfono; todas las pantallas se proba
 - "¿Olvidaste tu contraseña?" aún no tiene flujo.
 - El contador de Documentos es fijo (2) hasta conectarlo con el servidor.
 - La conexión a SQL Server no está configurada: falta elegir el ORM o controlador (por ejemplo TypeORM o `mssql`) y crear la base de datos. Las variables previstas están en `servidor/.env.ejemplo`.
+
+## Publicación y traslado al servidor
+
+- GitHub contiene el código y los archivos de configuración de ejemplo. Los archivos de entorno reales, las claves, las firmas privadas, los archivos de trabajo y las compilaciones quedan excluidos.
+- La firma del representante y los datos públicos de la empresa/Sistemas se conservan aparte del repositorio. El paquete privado se extrae en la raíz del proyecto: aporta `cliente/public/privado/` y `cliente/configuracion-publica.local.json`. Ese JSON solo admite datos públicos del cliente; no contiene la contraseña SQL ni la clave de sesión. Si existe `cliente/.env.local`, tiene prioridad.
+- Preparar las dependencias y compilar, desde la raíz del repositorio:
+
+```powershell
+npm ci --prefix cliente
+npm ci --prefix servidor
+npm run build --prefix cliente
+npm run build --prefix servidor
+```
+
+- Configurar en el servidor la conexión SQL, `SESION_SECRETO` persistente, Google si corresponde y `ARCHIVOS_RAIZ`, a partir de `servidor/.env.ejemplo`. Esos secretos no se distribuyen con el código ni con el paquete de firmas.
+- La cuenta que ejecute Node debe tener acceso de lectura/escritura al recurso compartido. La base conserva los índices y los roles; los archivos se consultan mediante rutas autenticadas de la API.
+- Aplicar únicamente las migraciones que falten. En una base que ya usa las tablas locales de `09_independencia_historicos.sql`, no volver a ejecutar `07` o `08` de forma aislada: reemplazan las vistas de la integración inicial.
+- Las firmas de los colaboradores están en SQL Server y/o el recurso compartido. No se exportan a GitHub. El traslado del código no mueve automáticamente la base de datos.
+- El cliente compilado está en `cliente/dist`. El servidor se inicia con `npm run start:prod --prefix servidor`. El dominio, HTTPS, proxy y orígenes permitidos se configuran al desplegar; este paso no publica el servicio en la red.

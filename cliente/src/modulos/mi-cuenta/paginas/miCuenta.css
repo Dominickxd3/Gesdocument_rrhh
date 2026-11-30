@@ -130,3 +130,7 @@
   .tarjeta-mi-cuenta__datos { grid-template-columns: minmax(0, 1fr); }
   .tarjeta-mi-cuenta__acciones .p-button { flex: 1 1 0; justify-content: center; }
 }
+
+/* Domicilio: registrado (solo lectura) o pendiente de registrar. */
+.tarjeta-mi-cuenta__domicilio { margin: 0 0 8px; font-weight: 600; }
+.tarjeta-mi-cuenta__aviso { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 8px; background: #fffbeb; color: #92400e; font-size: 0.9rem; }

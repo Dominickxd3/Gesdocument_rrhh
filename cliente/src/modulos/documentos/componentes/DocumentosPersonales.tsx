@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from 'primereact/button';
 import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
 import { Dialog } from 'primereact/dialog';
 import { Dropdown } from 'primereact/dropdown';
 import { InputTextarea } from 'primereact/inputtextarea';
 import { SelectButton } from 'primereact/selectbutton';
-import { BotonArchivo, archivoSubido } from '@/compartido/componentes/BotonArchivo';
+import { leerSesion } from '@/compartido/sesion/almacenSesion';
+import { BotonArchivo } from '@/compartido/componentes/BotonArchivo';
 import { momento } from '@/compartido/almacen/crearAlmacen';
 import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
 import { notificar } from '@/compartido/notificaciones/notificaciones';
@@ -19,6 +20,8 @@ import {
   quitarPersonal,
   subirPersonal,
   usePersonales,
+  estadoPersonales,
+  cargarPersonales,
   type ArchivoPersonal,
   type FormatoPersonal,
   type PedidoPersonal,
@@ -30,14 +33,29 @@ import {
  */
 export function DocumentosPersonales({ dni, modo }: { dni: string; modo: 'rrhh' | 'trabajador' }) {
   const usuario = useUsuarioActual();
-  const pedidos = pedidosDe(usePersonales(), dni);
+  const estado=usePersonales();
+  const estadoCarga=estadoPersonales.usar();
+  const pedidos = pedidosDe(estado, dni);
+  const [subiendo,setSubiendo]=useState(false);
   const [viendo, setViendo] = useState<{ nombre: string; archivo: ArchivoPersonal } | null>(null);
   // Ventana de pedido: nuevo (true) o corrigiendo uno ya hecho.
   const [pidiendo, setPidiendo] = useState<PedidoPersonal | true | null>(null);
   const [error, setError] = useState<string | null>(null);
   const entregados = pedidos.filter((p) => p.entregado).length;
   const faltan = pedidos.filter((p) => !p.entregado);
-  const archivo = viendo ? archivoSubido(viendo.archivo.archivo) : undefined;
+  const [archivo,setArchivo]=useState<{url:string;tipo:string}|null>(null);
+  useEffect(()=>{
+    setArchivo(null);if(!viendo)return;
+    const abort=new AbortController(),token=leerSesion()?.token;let url:string|undefined;
+    void fetch(`/api/personales/archivos/${encodeURIComponent(viendo.archivo.id)}`,{headers:{Authorization:`Bearer ${token}`},signal:abort.signal})
+      .then(async r=>{if(!r.ok)throw Error('No se pudo abrir el archivo o no tienes permiso.');const blob=await r.blob();
+        if(!abort.signal.aborted&&leerSesion()?.token===token){url=URL.createObjectURL(blob);setArchivo({url,tipo:blob.type});}})
+      .catch(e=>{if(!abort.signal.aborted)setError((e as Error).message);});
+    return ()=>{abort.abort();if(url)URL.revokeObjectURL(url);};
+  },[viendo?.archivo.id]);
+  useEffect(()=>{if(viendo&&!estado.archivos.some(a=>a.id===viendo.archivo.id))setViendo(null);},[estado.archivos,viendo]);
+  async function ejecutar(accion:()=>Promise<void>){try{setError(null);await accion();}catch(e){setError((e as Error).message);notificar.error('No se pudo guardar',(e as Error).message);}}
+
 
   const confirmar = (header: string, message: string, acceptLabel: string, accept: () => void) =>
     confirmDialog({
@@ -68,6 +86,7 @@ export function DocumentosPersonales({ dni, modo }: { dni: string; modo: 'rrhh' 
           ? 'Sube tu foto, tu CV en PDF y tu DNI en imagen. Si Gestión Humana te pide otro documento, aparecerá aquí.'
           : 'El colaborador sube su foto, su CV y su DNI. Si necesitas otro documento, pídeselo y lo verá en su expediente.'}
       </p>
+      {estadoCarga.error && <p role="alert">{estadoCarga.error} <button onClick={()=>void cargarPersonales()}>Reintentar</button></p>}
       {error && (
         <p className="personales__error" role="alert">
           <i className="pi pi-exclamation-circle" aria-hidden="true" /> {error}
@@ -100,14 +119,17 @@ export function DocumentosPersonales({ dni, modo }: { dni: string; modo: 'rrhh' 
                     icono={p.entregado ? 'pi pi-refresh' : 'pi pi-upload'}
                     clase={p.entregado ? 'p-button-outlined pp-boton-secundario p-button-sm' : 'pp-boton-principal p-button-sm'}
                     aceptar={f.aceptar}
-                    alElegir={(nombre) => {
+                    disabled={subiendo}
+                    alElegir={async (nombre) => {
                       if (!f.patron.test(nombre)) {
                         setError(`${p.nombre}: sube el archivo en formato ${f.etiqueta}.`);
                         return notificar.error('Formato no válido', `${p.nombre} debe subirse en ${f.etiqueta}.`);
                       }
                       setError(null);
-                      subirPersonal(dni, p.id, nombre, usuario.nombre);
-                      notificar.exito(p.entregado ? 'Archivo reemplazado' : 'Documento subido', `${p.nombre}: Gestión Humana ya puede verlo.`);
+                      setSubiendo(true);
+                      await ejecutar(async()=>{await subirPersonal(dni,p.id,nombre,usuario.nombre);
+                        notificar.exito(p.entregado?'Archivo reemplazado':'Documento subido',`${p.nombre}: guardado y disponible para Gestión Humana.`);});
+                      setSubiendo(false);
                     }}
                   />
                 )}
@@ -121,10 +143,10 @@ export function DocumentosPersonales({ dni, modo }: { dni: string; modo: 'rrhh' 
                     aria-label={`Eliminar ${p.nombre}`}
                     title="Eliminar archivo"
                     onClick={() =>
-                      confirmar('Eliminar archivo', `Se eliminará ${p.entregado!.archivo}. Luego podrás subir el correcto.`, 'Eliminar', () => {
-                        quitarPersonal(p.entregado!.id);
+                      confirmar('Eliminar archivo', `Se eliminará ${p.entregado!.archivo}. Luego podrás subir el correcto.`, 'Eliminar', () => void ejecutar(async()=>{
+                        await quitarPersonal(p.entregado!.id);
                         notificar.exito('Archivo eliminado', `Puedes subir de nuevo tu ${p.nombre.toLowerCase()}.`);
-                      })
+                      }))
                     }
                   />
                 )}
@@ -145,10 +167,10 @@ export function DocumentosPersonales({ dni, modo }: { dni: string; modo: 'rrhh' 
                           'Quitar pedido',
                           p.entregado ? `Se quitará el pedido de «${p.nombre}» y se quitará el archivo que subió el colaborador.` : `El colaborador ya no verá el pedido de «${p.nombre}».`,
                           'Quitar pedido',
-                          () => {
-                            cancelarPedido(dni, p.id);
+                          () => void ejecutar(async()=>{
+                            await cancelarPedido(dni, p.id);
                             notificar.exito('Pedido quitado', `Ya no se le pedirá «${p.nombre}».`);
-                          },
+                          }),
                         )
                       }
                     />
@@ -193,11 +215,11 @@ export function DocumentosPersonales({ dni, modo }: { dni: string; modo: 'rrhh' 
                 severity="danger"
                 title="El colaborador tendrá que volver a subirlo"
                 onClick={() =>
-                  confirmar('Quitar archivo', `Se quitará ${viendo.archivo.archivo} y el colaborador tendrá que volver a subirlo.`, 'Quitar', () => {
-                    quitarPersonal(viendo.archivo.id);
+                  confirmar('Quitar archivo', `Se quitará ${viendo.archivo.archivo} y el colaborador tendrá que volver a subirlo.`, 'Quitar', () => void ejecutar(async()=>{
+                    await quitarPersonal(viendo.archivo.id);
                     notificar.exito('Archivo quitado', `El colaborador tendrá que volver a subir «${viendo.nombre}».`);
                     setViendo(null);
-                  })
+                  }))
                 }
               />
             )}
@@ -213,7 +235,7 @@ export function DocumentosPersonales({ dni, modo }: { dni: string; modo: 'rrhh' 
             <div className="personales__ejemplo">
               <i className="pi pi-file" aria-hidden="true" />
               <strong>{viendo?.archivo.archivo}</strong>
-              <span>Archivo de ejemplo del prototipo: los archivos que se suban en esta sesión se verán aquí.</span>
+              <span>Cargando el archivo guardado en el servidor…</span>
             </div>
           )}
         </div>
@@ -250,15 +272,17 @@ function VentanaPedir({ dni, usuario, pedido, alCerrar }: { dni: string; usuario
             icon={pedido ? 'pi pi-check' : 'pi pi-send'}
             className="pp-boton-principal"
             disabled={!nombre.trim()}
-            onClick={() => {
+            onClick={async () => {
+              try {
               if (pedido) {
-                editarPedido(dni, pedido.id, nombre.trim(), formato, nota.trim());
+                await editarPedido(dni, pedido.id, nombre.trim(), formato, nota.trim());
                 notificar.exito('Pedido actualizado', `«${nombre.trim()}» en ${FORMATOS[formato].etiqueta}.`);
               } else {
-                pedirPersonal(dni, nombre.trim(), formato, nota.trim(), usuario);
+                await pedirPersonal(dni, nombre.trim(), formato, nota.trim(), usuario);
                 notificar.exito('Documento pedido', `El colaborador verá «${nombre.trim()}» en su expediente.`);
               }
               alCerrar();
+              }catch(e){notificar.error('No se pudo guardar el pedido',(e as Error).message);}
             }}
           />
         </div>

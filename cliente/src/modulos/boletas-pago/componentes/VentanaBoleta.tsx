@@ -1,3 +1,4 @@
+import { useBoletaConFirma } from '../aplicacion/useBoletaConFirma';
 import { useRef } from 'react';
 import { guardarComoPdf, nombreArchivo } from '@/compartido/documentos/guardarComoPdf';
 import { Dialog } from 'primereact/dialog';
@@ -18,7 +19,7 @@ interface PropiedadesVentanaBoleta {
 
 /** Ventana centrada con el documento de la boleta y sus acciones. */
 export function VentanaBoleta({
-  boleta,
+  boleta: boletaSinFirma,
   configuracion,
   periodo,
   enviando,
@@ -28,6 +29,8 @@ export function VentanaBoleta({
   alRevertirFirma,
 }: PropiedadesVentanaBoleta) {
   const hoja = useRef<HTMLDivElement>(null);
+  // Al abrir una boleta firmada se trae la imagen de la firma.
+  const boleta = useBoletaConFirma(periodo, boletaSinFirma);
   const encabezado = boleta && (
     <div className="ventana-boleta__encabezado">
       <span className="ventana-boleta__titulo">Boleta de pago · {nombrePeriodo(periodo)}</span>
@@ -45,7 +48,7 @@ export function VentanaBoleta({
       />
       {boleta.firma === 'firmada' ? (
         <Button
-          label="Revertir firma"
+          label="Anular firma y reenviar"
           icon="pi pi-replay"
           outlined
           className="boton-secundario"

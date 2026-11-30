@@ -54,7 +54,7 @@ export const enrutador = createBrowserRouter([
         ],
       },
       { path: 'documentos', element: gestion('/mi-expediente/documentos', <PaginaDocumentos />) },
-      { path: 'documentos/expediente/:dni', element: solo(GESTORES, <PaginaExpediente />) },
+      { path: 'documentos/expediente/:id', element: solo(GESTORES, <PaginaExpediente />) },
       { path: 'boletas-pago', element: gestion('/mi-expediente/boletas', <PaginaBoletasPago />) },
       { path: 'boletas-pago/configuracion', element: solo(GESTORES, <PaginaConfiguracionBoletas />) },
       { path: 'papeletas-permiso', element: solo(PERSONAL, <PaginaPapeletasPermiso />) },

@@ -1,3 +1,9 @@
+import { archivarRegistro } from '@/compartido/documentos/archivosRed';
+import { pedir } from '@/compartido/api/pedir';
+import { notificar } from '@/compartido/notificaciones/notificaciones';
+import { escucharActualizaciones } from '@/compartido/api/tiempoReal';
+import { leerSesion } from '@/compartido/sesion/almacenSesion';
+import { AVISO_SESION } from '@/compartido/sesion/eventosSesion';
 import { ahoraIso, crearAleatorio, crearAlmacen, fechaLarga, haceDias } from '@/compartido/almacen/crearAlmacen';
 import { almacenTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
 import { nombreLegible } from '@/modulos/trabajadores/dominio/trabajador';
@@ -65,21 +71,84 @@ function crearIncidencias(): Incidencia[] {
   });
 }
 
-export const almacenIncidencias = crearAlmacen(crearIncidencias);
+/**
+ * Con sesión real, las incidencias se guardan en el servidor (gd.Incidencia) y se actualizan en tiempo real;
+ * sin sesión (usuarios de prueba) se usan los datos de ejemplo en memoria.
+ */
+const esReal = () => !!leerSesion()?.token;
+/** Ejemplos solo si hay trabajadores cargados (sin sesión la lista está vacía y no hay de quién armarlos). */
+const ejemplos = (): Incidencia[] => {
+  try {
+    return almacenTrabajadores.leer().lista.length ? crearIncidencias() : [];
+  } catch {
+    return [];
+  }
+};
+export const almacenIncidencias = crearAlmacen<Incidencia[]>(() => (esReal() ? [] : ejemplos()));
 export const useIncidencias = () => almacenIncidencias.usar();
 
-function actualizar(id: string, actuacion: Omit<Actuacion, 'fecha'>, cambios: Partial<Incidencia> = {}) {
-  almacenIncidencias.escribir((lista) =>
-    lista.map((i) => (i.id === id ? { ...i, ...cambios, actuaciones: [...i.actuaciones, { ...actuacion, fecha: ahoraIso() }] } : i)),
+/** Llamada al servidor: si falla, se muestra el aviso de error (algunas pantallas no esperan la respuesta). */
+async function conAviso<T>(titulo: string, llamada: () => Promise<T>): Promise<T> {
+  try {
+    return await llamada();
+  } catch (e) {
+    notificar.error(titulo, (e as Error).message);
+    throw e;
+  }
+}
+
+let ultimaCarga = 0;
+/** Trae las incidencias (RR. HH.: todas; el trabajador: sus memorándums emitidos). */
+export async function cargarIncidencias(): Promise<void> {
+  if (!esReal()) return;
+  const actual = ++ultimaCarga;
+  try {
+    const lista = await pedir<Incidencia[]>('/incidencias');
+    if (actual === ultimaCarga) almacenIncidencias.escribir(lista);
+  } catch (e) {
+    console.warn('No se pudieron cargar las incidencias:', e);
+  }
+}
+
+const reemplazar = (i: Incidencia) =>
+  almacenIncidencias.escribir((lista) => (lista.some((x) => x.id === i.id) ? lista.map((x) => (x.id === i.id ? i : x)) : [i, ...lista]));
+
+async function accionServidor(i: Incidencia, cuerpo: Record<string, unknown>) {
+  const a = await conAviso('No se pudo guardar la incidencia', () =>
+    pedir<Incidencia>(`/incidencias/${i.numero}`, { method: 'PATCH', body: JSON.stringify({ ...cuerpo, revision: i.revision }) }),
   );
+  reemplazar(a);
+  try{await archivarRegistro('incidencias',a,a.dni,a.evidencias);}catch(e){console.warn('No se pudo archivar incidencia en la red:',e);}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(AVISO_SESION, () => {
+    ultimaCarga++;
+    almacenIncidencias.escribir(esReal() ? [] : ejemplos());
+    void cargarIncidencias();
+  });
+  escucharActualizaciones('incidencias', () => void cargarIncidencias());
+  void cargarIncidencias();
+}
+
+async function actualizar(id:string,actuacion:Omit<Actuacion,'fecha'>,cambios:Partial<Incidencia>={}) {
+ const actual=almacenIncidencias.leer().find(i=>i.id===id);if(!actual)throw new Error('Incidencia no encontrada.');
+ const siguiente={...actual,...cambios,actuaciones:[...actual.actuaciones,{...actuacion,fecha:ahoraIso()}]};
+ try{await archivarRegistro('incidencias',siguiente,siguiente.dni,siguiente.evidencias);}catch(e){console.warn('No se pudo archivar incidencia en la red:',e);}
+ almacenIncidencias.escribir(lista=>lista.map(i=>i.id===id?siguiente:i));
 }
 
 /** CUS29: registrar incidencia con evidencias (jefe inmediato o RR. HH.). */
-export function registrarIncidencia(datos: Pick<Incidencia, 'dni' | 'trabajador' | 'fecha' | 'asunto' | 'descripcion' | 'evidencias'>, usuario: string) {
+export async function registrarIncidencia(datos: Pick<Incidencia, 'dni' | 'trabajador' | 'fecha' | 'asunto' | 'descripcion' | 'evidencias'>, usuario: string) {
+  if (esReal()) {
+    const nueva = await conAviso('No se pudo registrar la incidencia', () => pedir<Incidencia>('/incidencias', { method: 'POST', body: JSON.stringify(datos) }));
+    try{await archivarRegistro('incidencias',nueva,nueva.dni,nueva.evidencias);}catch(e){console.warn('No se pudo archivar incidencia en la red:',e);}
+    reemplazar(nueva);
+    return nueva.numero;
+  }
   const lista = almacenIncidencias.leer();
   const numero = Math.max(0, ...lista.map((i) => i.numero)) + 1;
-  almacenIncidencias.escribir([
-    {
+  const nueva:Incidencia = {
       ...datos,
       id: `inc-${numero}`,
       numero,
@@ -87,25 +156,26 @@ export function registrarIncidencia(datos: Pick<Incidencia, 'dni' | 'trabajador'
       estado: 'registrada',
       memorandum: null,
       actuaciones: [{ tipo: 'registro', usuario, fecha: ahoraIso(), texto: datos.descripcion }],
-    },
-    ...lista,
-  ]);
+    };
+  try{await archivarRegistro('incidencias',nueva,nueva.dni,nueva.evidencias);}catch(e){console.warn('No se pudo archivar incidencia en la red:',e);}
+  almacenIncidencias.escribir([nueva,...lista]);
   return numero;
 }
 
+
 /** CUS31: explicación del trabajador u otra actuación; pasa a investigación. */
-export const registrarActuacion = (i: Incidencia, tipo: 'explicacion' | 'actuacion', texto: string, usuario: string) =>
-  actualizar(i.id, { tipo, usuario, texto }, { estado: 'en_investigacion' });
+export const registrarActuacion = async (i: Incidencia, tipo: 'explicacion' | 'actuacion', texto: string, usuario: string) =>
+  esReal() ? accionServidor(i, { accion: 'actuacion', tipo, texto }) : actualizar(i.id, { tipo, usuario, texto }, { estado: 'en_investigacion' });
 
 /** CUS32 + CUS33: conclusión y cierre sin memorándum. */
-export const cerrarSinMemorandum = (i: Incidencia, conclusion: string, usuario: string) =>
-  actualizar(i.id, { tipo: 'cierre', usuario, texto: conclusion }, { estado: 'cerrada' });
+export const cerrarSinMemorandum = async (i: Incidencia, conclusion: string, usuario: string) =>
+  esReal() ? accionServidor(i, { accion: 'cerrar', texto: conclusion }) : actualizar(i.id, { tipo: 'cierre', usuario, texto: conclusion }, { estado: 'cerrada' });
 
 /** CUS34 + CUS35: generar desde plantilla, revisar y emitir el memorándum. */
-export const emitirMemorandum = (i: Incidencia, modelo: IdModelo, texto: string, plazo: number, usuario: string) =>
-  actualizar(i.id, { tipo: 'memo', usuario, texto: buscarModelo(modelo).asunto }, { estado: 'memo_emitido', memorandum: { modelo, texto, plazo, emitido: ahoraIso() } });
+export const emitirMemorandum = async (i: Incidencia, modelo: IdModelo, texto: string, plazo: number, usuario: string) =>
+  esReal() ? accionServidor(i, { accion: 'emitir', modelo, texto, plazo, asunto: buscarModelo(modelo).asunto }) : actualizar(i.id, { tipo: 'memo', usuario, texto: buscarModelo(modelo).asunto }, { estado: 'memo_emitido', memorandum: { modelo, texto, plazo, emitido: ahoraIso() } });
 
 /** CUS36 + CUS37: el trabajador confirma la recepción y firma. */
 /** El trabajador dibuja su firma para dejar constancia de que recibió el memorándum. */
-export const firmarRecepcion = (i: Incidencia, usuario: string, firmaImagen: string) =>
-  actualizar(i.id, { tipo: 'firma', usuario, firmaImagen }, { estado: 'memo_firmado' });
+export const firmarRecepcion = async (i: Incidencia, usuario: string, firmaImagen: string) =>
+  esReal() ? accionServidor(i, { accion: 'firmar', firmaImagen }) : actualizar(i.id, { tipo: 'firma', usuario, firmaImagen }, { estado: 'memo_firmado' });

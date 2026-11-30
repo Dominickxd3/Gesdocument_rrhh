@@ -1,4 +1,4 @@
-import { useAviso } from '@/compartido/notificaciones/notificaciones';
+import { notificar, useAviso } from '@/compartido/notificaciones/notificaciones';
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { Button } from 'primereact/button';
@@ -6,8 +6,8 @@ import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
 import { BotonVolver } from '@/compartido/componentes/BotonVolver';
 import { hoyIso } from '@/compartido/almacen/crearAlmacen';
 import '@/compartido/estilos/listados';
-import { useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
-import { contratoEjemplo, corregirDocumento, crearDocumento, eliminarDocumento, enviarAFirma, retirarDocumento, useDocumentos } from '../aplicacion/almacenDocumentos';
+import { almacenTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
+import { anularDocumento, contratoEjemplo, corregirDocumento, crearDocumento, eliminarDocumento, enviarAFirma, retirarDocumento, useDocumentos, estadoDocumentos, cargarDocumentos } from '../aplicacion/almacenDocumentos';
 import type { TipoDocumento } from '../dominio/documento';
 import { ExpedienteTrabajador } from '../componentes/ExpedienteTrabajador';
 import { VentanaDocumento } from '../componentes/VentanaDocumento';
@@ -23,15 +23,19 @@ function inicioContrato(fechaIngreso: string) {
 
 /** RR. HH. (CUS40–CUS44, CUS47): expediente digital de un trabajador. */
 export function PaginaExpediente() {
-  const { dni } = useParams();
+  const { id } = useParams();
+  const estadoCarga=estadoDocumentos.usar();
   const usuario = useUsuarioActual();
-  const trabajador = useTrabajadores().find((t) => t.dni === dni);
+  const {lista:trabajadores,cargando}=almacenTrabajadores.usar();
+  const trabajador=trabajadores.find(t=>t.idExpediente===id);
+  const dni=trabajador?.dni;
   const documentos = useDocumentos().filter((d) => d.dni === dni);
   const aviso = useAviso();
   const [idDetalle, setIdDetalle] = useState<string | null>(null);
   const [nuevo, setNuevo] = useState<{ tipo?: TipoDocumento } | null>(null);
   const [gestion, setGestion] = useState<AccionCorreccion | null>(null);
 
+  if(cargando)return <p role="status">Cargando expediente…</p>;
   if (!trabajador) return <Navigate to="/documentos" replace />;
 
   const detalle = documentos.find((d) => d.id === idDetalle) ?? null;
@@ -40,6 +44,7 @@ export function PaginaExpediente() {
   return (
     <div className="pagina-papeletas">
       <BotonVolver destino="/documentos" etiqueta="Volver a expedientes" />
+      {estadoCarga.error && <p role="alert">{estadoCarga.error} <button onClick={()=>void cargarDocumentos()}>Reintentar</button></p>}
       <header className="pp-encabezado">
         <h1>Expediente digital</h1>
         <div className="pp-encabezado__acciones">
@@ -53,11 +58,12 @@ export function PaginaExpediente() {
         modo="rrhh"
         alAbrir={(d) => setIdDetalle(d.id)}
         alPreparar={(tipo) => setNuevo({ tipo })}
-        alPrepararIngreso={(faltan) => {
+        alPrepararIngreso={async (faltan) => {
+          try {
           // Expediente de ingreso: todo sale de los modelos de Gestión Humana con los datos de la ficha y se envía a firma.
           // El contrato toma el cargo, la remuneración y la fecha de ingreso de la ficha (3 meses, horario estándar).
-          faltan.forEach((tipo) =>
-            crearDocumento(
+          for (const tipo of faltan) {
+            await crearDocumento(
               {
                 dni: trabajador.dni,
                 trabajador: trabajador.nombre,
@@ -68,9 +74,10 @@ export function PaginaExpediente() {
               },
               usuario.nombre,
               true,
-            ),
-          );
+            );
+          }
           avisar(`${faltan.length} documento${faltan.length > 1 ? 's' : ''} enviado${faltan.length > 1 ? 's' : ''} para firma`, 'El trabajador los verá en "Mi expediente".');
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
       />
 
@@ -78,9 +85,11 @@ export function PaginaExpediente() {
         documento={detalle}
         modo="rrhh"
         alCerrar={() => setIdDetalle(null)}
-        alEnviar={(d) => {
-          enviarAFirma(d, usuario.nombre);
+        alEnviar={async (d) => {
+          try {
+          await enviarAFirma(d, usuario.nombre);
           avisar('Documento enviado', 'El trabajador lo verá en "Mi expediente".');
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
         alGestionar={(_, accion) => setGestion(accion)}
       />
@@ -89,22 +98,35 @@ export function PaginaExpediente() {
         documento={gestion ? detalle : null}
         accion={gestion}
         alCerrar={() => setGestion(null)}
-        alCorregir={(d, c) => {
+        alCorregir={async (d, c) => {
+          try {
           const borrador = d.estado === 'preparacion';
-          corregirDocumento(d, usuario.nombre, c);
+          await corregirDocumento(d, usuario.nombre, c);
           setGestion(null);
           avisar(borrador ? 'Cambios guardados' : 'Corrección enviada', borrador ? 'El documento sigue en preparación.' : 'El trabajador verá la versión corregida para firmar.');
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
-        alRetirar={(d, motivo) => {
-          retirarDocumento(d, usuario.nombre, motivo);
+        alRetirar={async (d, motivo) => {
+          try {
+          await retirarDocumento(d, usuario.nombre, motivo);
           setGestion(null);
           avisar('Envío retirado', 'El trabajador ya no lo ve. Quedó en preparación.');
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
-        alEliminar={(d) => {
-          eliminarDocumento(d);
+        alAnular={async (d, motivo) => {
+          try {
+            await anularDocumento(d, motivo);
+            setGestion(null);
+            avisar('Documento anulado', 'El requisito vuelve a faltar: prepara uno nuevo para que lo firme.');
+          } catch (e) { notificar.error('No se pudo anular el documento', (e as Error).message); }
+        }}
+        alEliminar={async (d) => {
+          try {
+          await eliminarDocumento(d);
           setGestion(null);
           setIdDetalle(null);
           avisar('Borrador eliminado');
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
       />
 
@@ -113,10 +135,12 @@ export function PaginaExpediente() {
         dniInicial={trabajador.dni}
         tipoInicial={nuevo?.tipo}
         alCerrar={() => setNuevo(null)}
-        alCrear={(datos, enviar) => {
-          crearDocumento(datos, usuario.nombre, enviar);
+        alCrear={async (datos, enviar) => {
+          try {
+          await crearDocumento(datos, usuario.nombre, enviar);
           setNuevo(null);
           avisar(`Documento ${enviar ? 'enviado para firma' : 'guardado en preparación'}`);
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
       />
     </div>

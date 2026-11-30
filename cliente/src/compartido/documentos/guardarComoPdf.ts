@@ -1,3 +1,4 @@
+import { archivarPdfVisible } from './archivosRed';
 import { notificar } from '@/compartido/notificaciones/notificaciones';
 /**
  * Descarga un documento en pantalla (boleta, contrato, papeleta, memorándum) como archivo PDF,
@@ -200,6 +201,14 @@ interface PaginaPdf {
   jpeg: Uint8Array;
   ancho: number;
   alto: number;
+  /** Página del tamaño exacto de la imagen (papeletas); sin esto, A4 vertical con la imagen arriba. */
+  ajustada?: boolean;
+}
+
+/** Todo el documento en una sola página de su mismo tamaño (ancho A4 vertical = ancho A5 horizontal). */
+async function paginaAjustada({ lienzo }: Dibujo): Promise<PaginaPdf[]> {
+  const blob = await new Promise<Blob>((listo) => lienzo.toBlob((b) => listo(b!), 'image/jpeg', 0.92));
+  return [{ jpeg: new Uint8Array(await blob.arrayBuffer()), ancho: lienzo.width, alto: lienzo.height, ajustada: true }];
 }
 
 /** ¿La fila está en blanco (sin texto ni líneas)? Se mira en el lienzo completo, sin la marca de agua. */
@@ -327,10 +336,11 @@ function armarPdf(paginas: PaginaPdf[]): Blob {
   paginas.forEach((p, i) => {
     const n = numeroPagina(i);
     const altoPt = (p.alto / p.ancho) * A4_PT.ancho;
-    const dibujo = `q ${A4_PT.ancho} 0 0 ${altoPt.toFixed(2)} 0 ${(A4_PT.alto - altoPt).toFixed(2)} cm /Im0 Do Q`;
+    const altoHoja = p.ajustada ? Number(altoPt.toFixed(2)) : A4_PT.alto;
+    const dibujo = `q ${A4_PT.ancho} 0 0 ${altoPt.toFixed(2)} 0 ${(altoHoja - altoPt).toFixed(2)} cm /Im0 Do Q`;
     objeto(n, () =>
       agregar(
-        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4_PT.ancho} ${A4_PT.alto}] ` +
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4_PT.ancho} ${altoHoja}] ` +
           `/Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`,
       ),
     );
@@ -353,16 +363,26 @@ function armarPdf(paginas: PaginaPdf[]): Blob {
   return new Blob(partes, { type: 'application/pdf' });
 }
 
-/** Genera el PDF del elemento y lo descarga con el nombre indicado (sin extensión). */
-export async function guardarComoPdf(elemento: HTMLElement | null, nombre: string): Promise<void> {
+/**
+ * Genera el PDF del elemento y lo descarga con el nombre indicado (sin extensión).
+ * `ajustarAlTamano`: una sola página del tamaño del elemento (p. ej. la papeleta en A5 horizontal).
+ */
+export async function guardarComoPdf(
+  elemento: HTMLElement | null,
+  nombre: string,
+  { ajustarAlTamano = false }: { ajustarAlTamano?: boolean } = {},
+): Promise<void> {
   if (!elemento) return;
   let pdf: Blob;
   try {
-    pdf = armarPdf(await paginar(await dibujar(elemento)));
+    const dibujo = await dibujar(elemento);
+    pdf = armarPdf(await (ajustarAlTamano ? paginaAjustada(dibujo) : paginar(dibujo)));
   } catch {
     notificar.error('No se pudo generar el PDF', 'Vuelve a intentarlo en unos segundos.');
     return;
   }
+  let archivado=false;
+  try {archivado=await archivarPdfVisible(elemento,pdf,nombre);}catch(e){notificar.error('No se pudo guardar en la red',(e as Error).message);return;}
   const enlace = document.createElement('a');
   enlace.href = URL.createObjectURL(pdf);
   enlace.download = `${nombre}.pdf`;
@@ -370,5 +390,19 @@ export async function guardarComoPdf(elemento: HTMLElement | null, nombre: strin
   enlace.click();
   enlace.remove();
   setTimeout(() => URL.revokeObjectURL(enlace.href), 2000);
-  notificar.exito('PDF descargado', `${nombre}.pdf`);
+  notificar.exito(archivado?'PDF archivado y descargado':'PDF descargado', `${nombre}.pdf`);
+}
+
+/**
+ * Arma el PDF del elemento (tal como se ve) y lo guarda en la carpeta de red, sin descargarlo.
+ * Se usa al firmar: la copia archivada es igual al documento firmado. Devuelve si se archivó.
+ */
+export async function archivarComoPdf(elemento: HTMLElement | null, nombre: string): Promise<boolean> {
+  if (!elemento) return false;
+  try {
+    return await archivarPdfVisible(elemento, armarPdf(await paginar(await dibujar(elemento))), nombre);
+  } catch (e) {
+    notificar.error('No se pudo guardar la copia en la red', (e as Error).message);
+    return false;
+  }
 }

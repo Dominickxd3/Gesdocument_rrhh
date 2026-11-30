@@ -38,23 +38,24 @@ function RevisionDescansos() {
   const avisar = (summary: string, detail?: string, severity: 'success' | 'info' = 'success') =>
     aviso.current?.show({ severity, summary, detail, life: 3200 });
 
-  const registrar = (datos: DatosAviso) => {
-    const numero = registrarAviso(datos, firma);
+  const registrar = async (datos: DatosAviso) => {
+    const numero = await registrarAviso(datos, firma);
     setRegistrando(false);
     avisar(`Aviso N° ${numero} registrado`, 'El trabajador subirá sus sustentos desde su cuenta.');
   };
 
-  const confirmarMotivo = (texto: string) => {
+  const confirmarMotivo = async (texto: string) => {
     if (!detalle || !motivo) return;
     if (motivo === 'observar') {
-      observar(detalle, texto, firma);
+      await observar(detalle, texto, firma);
       avisar(`Descanso N° ${detalle.numero} observado`, 'El trabajador tiene 1 día hábil para regularizar.', 'info');
     } else {
-      rechazar(detalle, texto, firma);
+      await rechazar(detalle, texto, firma);
       avisar(`Descanso N° ${detalle.numero} rechazado`, texto, 'info');
     }
     setMotivo(null);
   };
+
 
   return (
     <div className="pagina-papeletas pagina-descansos">

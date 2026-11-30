@@ -358,3 +358,21 @@ export function Seccion({ titulo, ayuda, children }: { titulo: string; ayuda?: s
     </section>
   );
 }
+
+/** Compara cantidades absolutas con una escala común para todas las áreas. */
+export function BarrasCantidad({ filas, unidad }: { filas: FilaPorcentaje[]; unidad: string }) {
+  const maximo = Math.max(1, ...filas.map(f => f.valor));
+  return (
+    <ul className="gr-barras-meta">
+      {filas.map((f, i) => (
+        <li key={f.etiqueta} title={`${f.etiqueta}: ${f.valor} ${unidad} de ${f.total} boletas enviadas`}>
+          <span className="gr-barras-meta__nombre">{f.etiqueta}</span>
+          <span className="gr-barras-meta__pista" role="img" aria-label={`${f.valor} ${unidad}`}>
+            <span className="gr-barras-meta__barra" style={{ width: `${f.valor / maximo * 100}%`, background: PALETA[i % PALETA.length] }} />
+          </span>
+          <strong className="gr-barras-meta__valor">{f.valor}</strong>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -14,6 +14,12 @@ interface ImportMetaEnv {
   readonly VITE_RUC_EMPRESA?: string;
   /** Firma del Gerente General: ruta de una imagen local en public/privado/ (no se sube al repositorio). */
   readonly VITE_FIRMA_GERENTE_GENERAL?: string;
+  /** ID de cliente OAuth de Google para «Continuar con Google» (el mismo que GOOGLE_CLIENT_ID del servidor). */
+  readonly VITE_GOOGLE_CLIENT_ID?: string;
+  /** Minutos sin usar la plataforma antes de cerrar la sesión (por defecto 15). */
+  readonly VITE_MINUTOS_INACTIVIDAD?: string;
+  /** 1: la pantalla de ingreso muestra solo Google (el acceso con usuario del ERP queda en un enlace de administración). */
+  readonly VITE_INGRESO_SOLO_GOOGLE?: string;
   /** WhatsApp del área de Sistemas para recuperar la contraseña. */
   readonly VITE_WHATSAPP_SISTEMAS?: string;
   /** Cuenta de prueba "dortiz": datos de la persona. */

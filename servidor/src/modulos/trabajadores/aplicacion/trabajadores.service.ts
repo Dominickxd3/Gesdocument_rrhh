@@ -1,10 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as sql from 'mssql';
 import { ServicioBaseDatos } from '../../base-datos/base-datos.service';
+import { ServicioTiempoReal } from '../../tiempo-real/tiempo-real.module';
 
 /** Ficha que recibe la aplicación (mismos nombres que el tipo Trabajador del cliente). */
 export interface TrabajadorApi {
   dni: string;
+  idExpediente: string;
   nombre: string; // "APELLIDOS, NOMBRES", como en el ERP
   area: string;
   cargo: string;
@@ -18,6 +20,7 @@ export interface TrabajadorApi {
   jefeDni: string;
   historialJefes: { jefe: string; desde: string }[];
   domicilio: string;
+  contrato: { modalidad: string; fecha: string; cargo: string; remuneracion: number | null; clausulaRemuneracion: string; asignacionFamiliar: boolean | null; fuenteRemuneracion: string | null };
 }
 
 export interface Sincronizacion {
@@ -37,6 +40,13 @@ export interface CambiosContacto {
   telefono?: string;
   /** DNI del jefe inmediato; vacío lo quita. */
   jefeDni?: string;
+  /**
+   * Domicilio real (lo mantiene RR. HH. en la plataforma). La sincronización con el ERP solo lo llena
+   * si está vacío, así que lo corregido aquí nunca se pisa.
+   */
+  domicilio?: string;
+  /** El propio colaborador: solo puede registrar su domicilio si aún no tiene uno (después lo cambia RR. HH.). */
+  soloSiVacio?: boolean;
 }
 
 const fecha = (valor: Date | null) => (valor ? valor.toISOString().slice(0, 10) : '');
@@ -46,22 +56,37 @@ const TELEFONO = /^[0-9+\s-]{6,20}$/;
 
 @Injectable()
 export class ServicioTrabajadores {
-  constructor(private readonly bd: ServicioBaseDatos) {}
+  constructor(private readonly bd: ServicioBaseDatos, private readonly tiempo: ServicioTiempoReal) {}
 
   /** Trabajadores activos (copia local del ERP, gd.vw_TrabajadoresActivos) con su historial de jefes. */
-  async listarActivos(): Promise<TrabajadorApi[]> {
-    const resultado = await (await this.bd.consulta()).query(`
-      SELECT a.Dni, a.NombreCompleto, a.Area, a.Cargo, a.TipoTrabajador, a.RegimenPensionario, a.Correo, a.Telefono,
+  async listarActivos(dni: string | null = null): Promise<TrabajadorApi[]> {
+    const resultado = await (await this.bd.consulta()).input('dni',sql.VarChar(15),dni).query(`
+      SELECT e.Id AS ExpedienteId, a.Dni, a.NombreCompleto, a.Area, a.Cargo, a.TipoTrabajador, a.RegimenPensionario, a.Correo, a.Telefono,
              a.Sede, a.FechaIngreso, a.Domicilio, a.JefeDni,
+             c.Modalidad AS ContratoModalidad, c.Fecha AS ContratoFecha, c.Cargo AS ContratoCargo,
+             c.Remuneracion AS ContratoRemuneracion, c.ClausulaRemuneracion,
+             nom.SueldoBasico, nom.AnoMes AS PeriodoSueldo,
+             CASE WHEN nom.IdPeriodoERP IS NULL THEN NULL ELSE CASE WHEN EXISTS (
+               SELECT 1 FROM gd.PlanillaDetalle d WHERE d.IdPeriodoERP=nom.IdPeriodoERP AND d.Dni=a.Dni
+               AND d.Seccion LIKE '01%' AND d.Concepto LIKE '%ASIGNACION FAMILIAR%' AND d.Ingresos>0
+             ) THEN 1 ELSE 0 END END AS AsignacionFamiliar,
              j.ApellidoPaterno + ISNULL(N' ' + j.ApellidoMaterno, N'') + N', ' + j.Nombres AS Jefe
       FROM gd.vw_TrabajadoresActivos a
+      JOIN gd.ExpedientePublico e ON e.Dni=a.Dni
       LEFT JOIN gd.Trabajador j ON j.Dni = a.JefeDni
+      LEFT JOIN gd.TrabajadorContrato c ON c.Dni = a.Dni
+      OUTER APPLY (SELECT TOP 1 pt.SueldoBasico, pp.AnoMes, pt.IdPeriodoERP
+        FROM gd.PlanillaTrabajador pt JOIN gd.PlanillaPeriodo pp ON pp.IdPeriodoERP=pt.IdPeriodoERP
+        WHERE pt.Dni=a.Dni AND pp.IdRemuneracion=1 AND pt.SueldoBasico>0
+        ORDER BY pp.AnoMes DESC, pp.FechaFin DESC, pp.IdPeriodoERP DESC) nom
+      WHERE (@dni IS NULL OR a.Dni=@dni)
       ORDER BY a.NombreCompleto;
 
       SELECT h.Dni, h.Desde, j.ApellidoPaterno + ISNULL(N' ' + j.ApellidoMaterno, N'') + N', ' + j.Nombres AS Jefe
       FROM gd.TrabajadorJefe h
       JOIN gd.vw_TrabajadoresActivos a ON a.Dni = h.Dni
       LEFT JOIN gd.Trabajador j ON j.Dni = h.JefeDni
+      WHERE (@dni IS NULL OR h.Dni=@dni)
       ORDER BY h.Dni, h.Desde, h.IdTrabajadorJefe;`);
 
     const conjuntos = resultado.recordsets as sql.IRecordSet<Record<string, any>>[];
@@ -74,6 +99,7 @@ export class ServicioTrabajadores {
 
     return conjuntos[0].map((f) => ({
       dni: f.Dni,
+      idExpediente: String(f.ExpedienteId).toLowerCase(),
       nombre: f.NombreCompleto,
       area: f.Area ?? '',
       cargo: f.Cargo ?? '',
@@ -87,6 +113,15 @@ export class ServicioTrabajadores {
       jefeDni: f.JefeDni ?? '',
       historialJefes: historial.get(f.Dni) ?? [],
       domicilio: f.Domicilio ?? '',
+      contrato: {
+        modalidad: f.ContratoModalidad ?? 'incremento_actividad',
+        fecha: fecha(f.ContratoFecha),
+        cargo: (f.ContratoCargo || f.Cargo || '').trim(),
+        remuneracion: f.ContratoRemuneracion ?? f.SueldoBasico ?? null,
+        clausulaRemuneracion: f.ClausulaRemuneracion ?? 'sexta',
+        asignacionFamiliar: f.AsignacionFamiliar == null ? null : !!f.AsignacionFamiliar,
+        fuenteRemuneracion: f.ContratoRemuneracion != null ? 'Contrato registrado' : f.PeriodoSueldo ? 'Planilla ERP ' + f.PeriodoSueldo : null,
+      },
     }));
   }
 
@@ -99,6 +134,10 @@ export class ServicioTrabajadores {
     const correo = texto(cambios.correo);
     const telefono = texto(cambios.telefono);
     const jefeDni = texto(cambios.jefeDni);
+    const domicilio = texto(cambios.domicilio);
+    if (domicilio && (domicilio.length < 8 || domicilio.length > 300 || domicilio.startsWith(','))) {
+      throw new BadRequestException('Domicilio no válido: escribe la calle, el número y el distrito.');
+    }
     if (correo && !CORREO.test(correo)) throw new BadRequestException('Correo no válido.');
     if (telefono && !TELEFONO.test(telefono)) throw new BadRequestException('Teléfono no válido.');
     if (jefeDni && (!DOCUMENTO.test(jefeDni) || jefeDni === dni)) throw new BadRequestException('Jefe no válido.');
@@ -108,12 +147,17 @@ export class ServicioTrabajadores {
       .input('correo', sql.NVarChar(150), correo)
       .input('telefono', sql.VarChar(30), telefono)
       .input('jefe', sql.VarChar(15), jefeDni)
+      .input('domicilio', sql.NVarChar(300), domicilio)
+      .input('soloSiVacio', sql.Bit, cambios.soloSiVacio ? 1 : 0)
       .input('usuario', sql.VarChar(80), usuario.slice(0, 80))
       .query(`
         SET XACT_ABORT ON;
         IF NOT EXISTS (SELECT 1 FROM gd.Trabajador WHERE Dni = @dni) BEGIN SELECT 0 AS ok; RETURN; END
         IF NULLIF(@jefe, '') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gd.Trabajador WHERE Dni = @jefe AND Activo = 1)
         BEGIN SELECT -1 AS ok; RETURN; END
+        IF @soloSiVacio = 1 AND @domicilio IS NOT NULL
+           AND EXISTS (SELECT 1 FROM gd.Trabajador WHERE Dni = @dni AND NULLIF(LTRIM(RTRIM(Domicilio)), N'') IS NOT NULL AND Domicilio NOT LIKE N', %')
+        BEGIN SELECT -2 AS ok; RETURN; END
 
         BEGIN TRANSACTION;
           IF NULLIF(@jefe, '') IS NOT NULL AND ISNULL((SELECT JefeDni FROM gd.Trabajador WHERE Dni = @dni), '') <> @jefe
@@ -124,6 +168,7 @@ export class ServicioTrabajadores {
           SET Correo    = CASE WHEN @correo   IS NULL THEN Correo   ELSE NULLIF(@correo, N'') END,
               Telefono  = CASE WHEN @telefono IS NULL THEN Telefono ELSE NULLIF(@telefono, '') END,
               JefeDni   = CASE WHEN @jefe     IS NULL THEN JefeDni  ELSE NULLIF(@jefe, '') END,
+              Domicilio = CASE WHEN @domicilio IS NULL THEN Domicilio ELSE NULLIF(@domicilio, N'') END,
               ModificadoPor = @usuario, FechaModificacion = SYSDATETIME()
           WHERE Dni = @dni;
         COMMIT TRANSACTION;
@@ -131,12 +176,18 @@ export class ServicioTrabajadores {
 
     const ok = resultado.recordset?.[0]?.ok;
     if (ok === -1) throw new BadRequestException('El jefe elegido no es un trabajador activo.');
+    if (ok === -2) throw new BadRequestException('Tu domicilio ya está registrado. Para cambiarlo, comunícate con Gestión Humana.');
     if (ok !== 1) throw new NotFoundException('Trabajador no encontrado.');
+    this.tiempo.emitir('trabajadores', dni);
   }
 
   /** Ejecuta la sincronización con el ERP (solo lee el ERP; escribe en GesdocumentRRHH). */
   async sincronizar(): Promise<Sincronizacion> {
     const { recordset } = await (await this.bd.consulta()).execute('gd.sp_SincronizarTrabajadores');
+    await (await this.bd.consulta()).query(`MERGE gd.ExpedientePublico WITH(HOLDLOCK) AS destino
+      USING(SELECT Dni FROM gd.Trabajador) AS origen ON origen.Dni=destino.Dni
+      WHEN NOT MATCHED THEN INSERT(Dni) VALUES(origen.Dni);`);
+    this.tiempo.emitir('trabajadores');
     return this.aSincronizacion(recordset[0]);
   }
 

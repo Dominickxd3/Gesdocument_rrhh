@@ -5,7 +5,7 @@ import { InputTextarea } from 'primereact/inputtextarea';
 import { Dropdown } from 'primereact/dropdown';
 import { fechaLarga } from '@/compartido/almacen/crearAlmacen';
 import { montoSoles } from '@/compartido/formato/montos';
-import { esCargoVentas } from '../dominio/plantillaAdenda';
+import { ADENDAS_OBLIGACIONES, adendaObligacionesPara, buscarAdendaObligaciones } from '../dominio/plantillaAdenda';
 import { ASIGNACION_FAMILIAR, MESES_CONTRATO, calcularHasta, esCargoConfianza, funcionesSugeridas } from '../dominio/plantillaContrato';
 
 /** Lo que RR. HH. completa para el contrato; nombre, DNI y domicilio salen de la ficha. */
@@ -20,7 +20,10 @@ export interface FormularioContrato {
   horario2: string;
   /** Una función por línea. */
   funciones: string;
+  /** Incluir la adenda de obligaciones del cargo (página adicional para firmar). */
   adendaVendedor: boolean;
+  /** Cuál adenda de obligaciones (id del catálogo). */
+  adendaObligaciones: string | null;
 }
 
 export const contratoInicial = (cargo: string, remuneracion: number | null, hoy: string): FormularioContrato => ({
@@ -33,8 +36,14 @@ export const contratoInicial = (cargo: string, remuneracion: number | null, hoy:
   horario1: 'de Lunes a Viernes de 7:00 a.m. a 4:00 p.m.',
   horario2: 'Sábados de 7:00 a.m. a 4:00 p.m.',
   funciones: funcionesSugeridas(cargo).join('\n'),
-  adendaVendedor: esCargoVentas(cargo),
+  ...adendaDelCargo(cargo),
 });
+
+/** Adenda de obligaciones que corresponde al cargo (si tiene una): se propone activada. */
+const adendaDelCargo = (cargo: string) => {
+  const adenda = adendaObligacionesPara(cargo);
+  return { adendaVendedor: !!adenda, adendaObligaciones: adenda?.id ?? null };
+};
 
 export const contratoCompleto = (f: FormularioContrato) => !!(f.cargo.trim() && f.desde && (f.remuneracion ?? 0) > 0 && f.horario1.trim());
 
@@ -59,7 +68,7 @@ export function CamposContrato({ valor, alCambiar }: { valor: FormularioContrato
           onChange={(e) => {
             const cargo = e.target.value.toUpperCase();
             // Al cambiar el cargo se proponen su condición de confianza y sus funciones.
-            cambiar({ cargo, confianza: esCargoConfianza(cargo), funciones: funcionesSugeridas(cargo).join('\n'), adendaVendedor: esCargoVentas(cargo) });
+            cambiar({ cargo, confianza: esCargoConfianza(cargo), funciones: funcionesSugeridas(cargo).join('\n'), ...adendaDelCargo(cargo) });
           }}
         />
       </label>
@@ -68,9 +77,33 @@ export function CamposContrato({ valor, alCambiar }: { valor: FormularioContrato
         Cargo de confianza (art. 43 del D.L. 728)
       </label>
       <label className="pp-interruptor">
-        <InputSwitch checked={valor.adendaVendedor} onChange={(e) => cambiar({ adendaVendedor: !!e.value })} />
-        Incluir adenda de obligaciones del vendedor (página adicional para firmar)
+        <InputSwitch
+          checked={valor.adendaVendedor}
+          onChange={(e) =>
+            cambiar({
+              adendaVendedor: !!e.value,
+              adendaObligaciones: valor.adendaObligaciones ?? adendaObligacionesPara(valor.cargo)?.id ?? ADENDAS_OBLIGACIONES[0].id,
+            })
+          }
+        />
+        Incluir adenda de obligaciones del cargo (página adicional para firmar)
       </label>
+      {valor.adendaVendedor && (
+        <label className="pp-campo">
+          <span className="pp-campo__etiqueta">Adenda de obligaciones</span>
+          <Dropdown
+            value={valor.adendaObligaciones ?? ADENDAS_OBLIGACIONES[0].id}
+            options={ADENDAS_OBLIGACIONES}
+            optionLabel="nombre"
+            optionValue="id"
+            onChange={(e) => cambiar({ adendaObligaciones: e.value })}
+          />
+          <small className="pp-campo__ayuda">
+            {buscarAdendaObligaciones(valor.adendaObligaciones).ayuda}
+            {!adendaObligacionesPara(valor.cargo) && valor.cargo.trim() && ` El cargo ${valor.cargo.trim()} no tiene una adenda propia; revisa que la elegida corresponda.`}
+          </small>
+        </label>
+      )}
 
       <div className="dm-rejilla-fechas">
         <label className="pp-campo">

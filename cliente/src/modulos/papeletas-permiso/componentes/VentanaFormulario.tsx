@@ -14,7 +14,8 @@ import {
   type Papeleta,
   numeroPapeleta,
 } from '../dominio/papeleta';
-import { HOY, TRABAJADORES } from '../infraestructura/datosPrueba';
+import { HOY } from '../infraestructura/datosPrueba';
+import { useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
 import { SelectorTrabajador } from '@/compartido/componentes/SelectorTrabajador';
 
 interface Propiedades {
@@ -44,6 +45,7 @@ function horaActual() {
 }
 
 export function VentanaFormulario({ visible, papeleta, siguienteNumero, alCerrar, alGuardar }: Propiedades) {
+  const TRABAJADORES = useTrabajadores();
   const [datos, setDatos] = useState<DatosPapeleta>(VACIO);
   const [intentado, setIntentado] = useState(false);
 

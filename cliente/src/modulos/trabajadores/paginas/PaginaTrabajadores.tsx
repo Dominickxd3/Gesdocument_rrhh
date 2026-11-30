@@ -7,6 +7,7 @@ import { Column } from 'primereact/column';
 import { Dialog } from 'primereact/dialog';
 import { Dropdown } from 'primereact/dropdown';
 import { InputText } from 'primereact/inputtext';
+import { InputTextarea } from 'primereact/inputtextarea';
 import { IconField } from 'primereact/iconfield';
 import { InputIcon } from 'primereact/inputicon';
 import { TablaListado, CeldaPersona } from '@/compartido/componentes/TablaListado';
@@ -184,7 +185,7 @@ function VentanaFicha({ trabajador: t, alCerrar, alEditar }: { trabajador: Traba
             <div><dt>Teléfono</dt><dd>{t.telefono || <PorCompletar />}</dd></div>
             <div className="ancho-completo"><dt>Correo</dt><dd>{t.correo || <PorCompletar />}</dd></div>
             <div className="ancho-completo"><dt>Jefe inmediato</dt><dd>{t.jefe || <PorCompletar />}</dd></div>
-            <div className="ancho-completo"><dt>Domicilio</dt><dd>{t.domicilio || <PorCompletar />}</dd></div>
+            <div className="ancho-completo"><dt>Domicilio</dt><dd>{t.domicilio && !t.domicilio.trim().startsWith(',') ? t.domicilio : <PorCompletar />}</dd></div>
           </dl>
           <section>
             <h3 className="pp-panel__subtitulo">Contrato vigente</h3>
@@ -216,7 +217,7 @@ function VentanaFicha({ trabajador: t, alCerrar, alEditar }: { trabajador: Traba
           </section>
           <footer className="pp-panel__pie">
             <div className="pp-panel__decision">
-              <Button label="Ver expediente" icon="pi pi-folder-open" outlined className="pp-boton-secundario" onClick={() => navegar(`/documentos/expediente/${t.dni}`, { state: { volverA: 'Trabajadores' } })} />
+              <Button label="Ver expediente" icon="pi pi-folder-open" outlined className="pp-boton-secundario" onClick={() => navegar(`/documentos/expediente/${t.idExpediente}`, { state: { volverA: 'Trabajadores' } })} />
               <Button label="Editar" icon="pi pi-pencil" className="pp-boton-principal" onClick={() => alEditar(t.dni)} />
             </div>
           </footer>
@@ -236,14 +237,15 @@ function VentanaEditar({
   trabajador: Trabajador | null;
   jefes: string[];
   alCerrar: () => void;
-  alGuardar: (dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe'>) => Promise<void>;
+  alGuardar: (dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe' | 'domicilio'>) => Promise<void>;
 }) {
   const [guardando, setGuardando] = useState(false);
-  const [datos, setDatos] = useState({ correo: '', telefono: '', jefe: '' });
+  const [datos, setDatos] = useState({ correo: '', telefono: '', jefe: '', domicilio: '' });
   const [actual, setActual] = useState<string | null>(null);
   if (t && actual !== t.dni) {
     setActual(t.dni);
-    setDatos({ correo: t.correo, telefono: t.telefono, jefe: t.jefe });
+    // Un domicilio mal armado por la primera sincronización (empieza con coma: sin calle) se muestra vacío para completarlo.
+    setDatos({ correo: t.correo, telefono: t.telefono, jefe: t.jefe, domicilio: t.domicilio?.trim().startsWith(',') ? '' : t.domicilio ?? '' });
   }
 
   return (
@@ -277,7 +279,7 @@ function VentanaEditar({
       }
     >
       <div className="pp-formulario">
-        <p className="tr-nota">Nombre, DNI, área y cargo vienen del ERP y se actualizan al sincronizar.</p>
+        <p className="tr-nota">Nombre, DNI, área y cargo vienen del ERP y se actualizan al sincronizar. El domicilio se mantiene aquí.</p>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Correo</span>
           <InputText value={datos.correo} onChange={(e) => setDatos({ ...datos, correo: e.target.value })} />
@@ -285,6 +287,17 @@ function VentanaEditar({
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Teléfono</span>
           <InputText value={datos.telefono} onChange={(e) => setDatos({ ...datos, telefono: e.target.value })} />
+        </label>
+        <label className="pp-campo">
+          <span className="pp-campo__etiqueta">Domicilio</span>
+          <InputTextarea
+            value={datos.domicilio}
+            onChange={(e) => setDatos({ ...datos, domicilio: e.target.value })}
+            rows={2}
+            autoResize
+            placeholder="Ej.: Av. Las Palmeras 1234, Urb. El Trébol, Los Olivos, Lima"
+          />
+          <small className="pp-campo__ayuda">Calle, número, urbanización y distrito. Se usa en el contrato y la DJ de domicilio; el ERP no lo cambia.</small>
         </label>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Jefe inmediato</span>

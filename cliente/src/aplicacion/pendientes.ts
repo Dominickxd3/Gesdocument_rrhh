@@ -63,7 +63,7 @@ export function pendientesDe(usuario: UsuarioSesion): Pendiente[] {
       icono: 'pi pi-clock',
       titulo: 'Papeletas por firmar',
       detalle: 'RR. HH. las aprobó; fírmalas antes de salir',
-      cantidad: papeletas.filter((p) => p.trabajador.dni === usuario.dni && faltaFirmaColaborador(p)).length,
+      cantidad: papeletas.filter((p) => (p.trabajador?.dni || '').trim() === (usuario.dni || '').trim() && faltaFirmaColaborador(p)).length,
     },
     {
       ruta: '/mi-expediente/descansos-medicos',

@@ -34,7 +34,7 @@ export function guardarBorrador(datos: DatosAviso, id?: string): string {
 export const eliminarBorrador = (id: string) => almacen.escribir((lista) => lista.filter((b) => b.id !== id));
 
 /** Envía el aviso a RR. HH.; si venía de un borrador, el borrador desaparece. Devuelve el N° del descanso. */
-export function enviarAviso(datos: DatosAviso, usuario: string, idBorrador?: string): number {
+export async function enviarAviso(datos: DatosAviso, usuario: string, idBorrador?: string): Promise<number> {
   if (idBorrador) eliminarBorrador(idBorrador);
-  return registrarAviso(datos, usuario);
+  return await registrarAviso(datos, usuario);
 }

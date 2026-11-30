@@ -1,3 +1,4 @@
+import { notificar } from '@/compartido/notificaciones/notificaciones';
 import { useAviso } from '@/compartido/notificaciones/notificaciones';
 import { useMemo, useState } from 'react';
 import { Column } from 'primereact/column';
@@ -119,10 +120,14 @@ export function PaginaControlSalidas() {
       <VentanaRegistroSalida
         papeleta={abierta}
         alCerrar={() => setIdAbierta(null)}
-        alRegistrar={(p, hora, nota) => {
-          registrarSalida(p.id, hora, nombreLegible(usuario.nombre), nota);
-          setIdAbierta(null);
-          aviso.current?.show({ severity: 'success', summary: `Salida registrada · Papeleta N° ${numeroPapeleta(p.numero)}`, life: 3000 });
+        alRegistrar={async (p, hora, nota) => {
+          try {
+            await registrarSalida(p.id, hora, nombreLegible(usuario.nombre), nota);
+            setIdAbierta(null);
+            aviso.current?.show({ severity: 'success', summary: `Salida registrada · Papeleta N° ${numeroPapeleta(p.numero)}`, life: 3000 });
+          } catch (e) {
+            notificar.error('No se pudo registrar la salida', (e as Error).message);
+          }
         }}
       />
     </div>

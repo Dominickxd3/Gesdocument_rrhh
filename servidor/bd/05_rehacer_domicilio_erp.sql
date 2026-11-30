@@ -2,9 +2,13 @@
    Una sola vez (30-nov-2026): corrige los domicilios que la primera versión de la sincronización armó mal.
    - ", SAN JUAN DE LURIGANCHO, LIMA, LIMA": el ERP no tiene calle; el distrito solo no es un domicilio.
    - "... Int. URB., ...": en este ERP ese campo es el tipo de zona, no el interior.
-   Solo vacía domicilios con esas marcas que haya escrito la sincronización (ModificadoPor = 'sync-erp').
-   Después se ejecuta gd.sp_SincronizarTrabajadores, que los vuelve a armar con el formato correcto
-   (o los deja vacíos si el ERP no tiene la calle, para que Gestión Humana los complete).
+   Vacía los domicilios con esas marcas y luego ejecuta gd.sp_SincronizarTrabajadores, que los vuelve
+   a armar con el formato correcto (o los deja vacíos si el ERP no tiene la calle, para que Gestión Humana
+   los complete).
+
+   No se filtra por ModificadoPor: la plataforma nunca escribe el domicilio (solo correo, teléfono y jefe),
+   así que todo domicilio con esas marcas salió de la sincronización, aunque después alguien haya editado
+   el correo o el teléfono de ese trabajador (lo que cambia ModificadoPor a 'plataforma').
    ===================================================================================== */
 SET NOCOUNT ON;
 SET ANSI_NULLS ON;
@@ -13,8 +17,8 @@ USE GesdocumentRRHH;
 
 UPDATE gd.Trabajador
 SET Domicilio = NULL
-WHERE ModificadoPor = 'sync-erp'
-  AND (Domicilio LIKE N', %' OR Domicilio LIKE N'% Int. %');
+WHERE Domicilio LIKE N', %'
+   OR Domicilio LIKE N'% Int. %';
 
 SELECT @@ROWCOUNT AS domicilios_vaciados;
 

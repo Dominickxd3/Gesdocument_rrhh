@@ -40,22 +40,25 @@ export function clausulasSugeridas(cargoNuevo: string): ClausulaEspecial[] {
 /**
  * Motivo de la adenda (modelos de Gestión Humana):
  * - cambio: cambio de cargo y/o remuneración.
- * - obligaciones_vendedor: obligaciones del vendedor (se firma junto con su contrato o aparte).
+ * - obligaciones_vendedor: obligaciones del cargo (vendedor u otro con modelo propio; se firma junto con su contrato o aparte).
+ *   El nombre del valor se conserva por compatibilidad con los documentos ya guardados.
  */
 export type MotivoAdenda = 'cambio' | 'obligaciones_vendedor';
 
 export const MOTIVOS_ADENDA: { valor: MotivoAdenda; etiqueta: string }[] = [
   { valor: 'cambio', etiqueta: 'Cambio de cargo o remuneración' },
-  { valor: 'obligaciones_vendedor', etiqueta: 'Obligaciones del vendedor' },
+  { valor: 'obligaciones_vendedor', etiqueta: 'Obligaciones del cargo' },
 ];
 
-/** Cargos de ventas: su contrato lleva la adenda de obligaciones como página adicional. */
-export const esCargoVentas = (cargo: string) => /VENDEDOR|VENTA/i.test(cargo);
+/** Cargos con adenda de obligaciones (hoy, ventas): su contrato la lleva como página adicional. */
+export const esCargoVentas = (cargo: string) => !!adendaObligacionesPara(cargo);
 
 /** Lo que RR. HH. completa al generar la adenda; lo demás sale de la ficha. */
 export interface DatosAdenda {
   /** Si falta, es "cambio" (adendas generadas antes de existir los motivos). */
   motivo?: MotivoAdenda;
+  /** Con motivo de obligaciones: id de la adenda del catálogo (si falta, la del vendedor). */
+  obligaciones?: string;
   cargoNuevo: string;
   /** null = la remuneración no cambia (no se incluye esa cláusula). */
   remuneracionNueva: number | null;
@@ -135,6 +138,37 @@ const OBLIGACIONES_VENDEDOR: Clausula[] = [
   },
 ];
 
+/**
+ * Adendas de obligaciones según el cargo (modelos de Gestión Humana). El contrato de un cargo con adenda
+ * lleva esa página adicional para firmar. Para agregar otro cargo (chofer, almacenero…), se suma aquí su
+ * modelo con el texto que entregue Gestión Humana y la expresión que reconoce el cargo.
+ */
+export interface AdendaObligaciones {
+  id: string;
+  nombre: string;
+  /** Reconoce el cargo para proponer esta adenda automáticamente. */
+  cargos: RegExp;
+  clausulas: Clausula[];
+  /** Texto de ayuda que ve RR. HH. al elegirla. */
+  ayuda: string;
+}
+
+export const ADENDAS_OBLIGACIONES: AdendaObligaciones[] = [
+  {
+    id: 'vendedor',
+    nombre: 'Obligaciones del vendedor',
+    cargos: /VENDEDOR|VENTA/i,
+    clausulas: OBLIGACIONES_VENDEDOR,
+    ayuda: 'Se agregan las 14 obligaciones del vendedor y la cláusula de cobranzas del RIT (art. 92 inc. rr).',
+  },
+];
+
+/** Adenda de obligaciones que corresponde al cargo (undefined si el cargo no tiene una). */
+export const adendaObligacionesPara = (cargo: string) => ADENDAS_OBLIGACIONES.find((a) => a.cargos.test(cargo));
+
+/** Adenda de obligaciones por su id; las guardadas antes del catálogo eran siempre la del vendedor. */
+export const buscarAdendaObligaciones = (id?: string | null) => ADENDAS_OBLIGACIONES.find((a) => a.id === id) ?? ADENDAS_OBLIGACIONES[0];
+
 export interface AdendaArmada {
   introduccion: string;
   antecedentes: { titulo: string; texto: string }[];
@@ -149,7 +183,7 @@ export function armarAdenda(d: DatosAdenda): AdendaArmada {
   const contratoTexto = modalidadTexto(d.contrato.modalidad);
   const lista: Clausula[] = [];
   if (d.motivo === 'obligaciones_vendedor') {
-    lista.push(...OBLIGACIONES_VENDEDOR);
+    lista.push(...buscarAdendaObligaciones(d.obligaciones).clausulas);
   } else {
     lista.push({ texto: `Que las partes acuerdan que por la presente adenda el cargo que desempeñara EL TRABAJADOR será de ${d.cargoNuevo.toUpperCase()}, con sus deberes y obligaciones que demande su cargo.` });
     if (d.remuneracionNueva !== null) {
@@ -188,12 +222,13 @@ export function armarAdenda(d: DatosAdenda): AdendaArmada {
 }
 
 /**
- * Adenda de obligaciones del vendedor que acompaña a su contrato nuevo (página adicional para firmar).
+ * Adenda de obligaciones del cargo que acompaña a su contrato nuevo (página adicional para firmar).
  * Toma los datos del propio contrato: modalidad por incremento de actividad, remuneración en la cláusula tercera.
  */
 export function adendaVendedorDeContrato(c: DatosContrato): DatosAdenda {
   return {
     motivo: 'obligaciones_vendedor',
+    obligaciones: c.adendaObligaciones,
     cargoNuevo: c.cargo,
     remuneracionNueva: null,
     especiales: [],

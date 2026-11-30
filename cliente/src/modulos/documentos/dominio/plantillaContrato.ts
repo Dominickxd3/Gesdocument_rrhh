@@ -81,8 +81,10 @@ export interface DatosContrato {
   horario1: string;
   horario2: string;
   funciones: string[];
-  /** Vendedores: el contrato lleva la adenda de obligaciones del vendedor como página adicional para firmar. */
+  /** El contrato lleva una adenda de obligaciones del cargo como página adicional para firmar. */
   adendaVendedor?: boolean;
+  /** Cuál adenda de obligaciones (id del catálogo ADENDAS_OBLIGACIONES); si falta, la del vendedor. */
+  adendaObligaciones?: string;
   trabajador: { nombre: string; dni: string; domicilio: string };
 }
 

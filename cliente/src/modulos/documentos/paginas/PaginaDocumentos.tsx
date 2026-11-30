@@ -1,4 +1,4 @@
-import { useAviso } from '@/compartido/notificaciones/notificaciones';
+import { notificar, useAviso } from '@/compartido/notificaciones/notificaciones';
 import { FiltroFechas, SIN_RANGO, enRango, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
 import { ordenarPorTrabajador } from '@/compartido/formato/orden';
 import { useMemo, useState } from 'react';
@@ -19,7 +19,7 @@ import '@/compartido/estilos/listados';
 import { buscarTrabajador, useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
 import { AREAS } from '@/modulos/trabajadores/infraestructura/datosTrabajadores';
 import type { Trabajador } from '@/modulos/trabajadores/dominio/trabajador';
-import { crearDocumento, firmarDocumento, observarDocumento, useDocumentos } from '../aplicacion/almacenDocumentos';
+import { crearDocumento, firmarDocumento, observarDocumento, useDocumentos, estadoDocumentos, cargarDocumentos } from '../aplicacion/almacenDocumentos';
 import {
   ESTADOS_DOCUMENTO,
   TIPOS_DOCUMENTO,
@@ -40,10 +40,13 @@ import '../componentes/expediente.css';
 export function PaginaDocumentos() {
   const usuario = useUsuarioActual();
   const [params] = useSearchParams();
+  const estadoCarga=estadoDocumentos.usar();
   // Enlaces antiguos "/documentos?dni=…" abren el expediente directamente.
   const dni = params.get('dni');
-  if (dni && esGestor(usuario)) return <Navigate to={`/documentos/expediente/${dni}`} replace />;
-  return esGestor(usuario) ? <DocumentosRrhh /> : <MiExpediente />;
+  const trabajadores=useTrabajadores();
+  const expediente=trabajadores.find(t=>t.dni===dni)?.idExpediente;
+  if(expediente && esGestor(usuario)) return <Navigate to={`/documentos/expediente/${expediente}`} replace />;
+  return <>{estadoCarga.error && <p role="alert">{estadoCarga.error} <button onClick={()=>void cargarDocumentos()}>Reintentar</button></p>}{esGestor(usuario) ? <DocumentosRrhh /> : <MiExpediente />}</>;
 }
 
 const fechaDe = (d: Documento) => d.historial[d.historial.length - 1].fecha;
@@ -107,7 +110,10 @@ function DocumentosRrhh() {
     return ordenarPorTrabajador(filtrados, (d) => d.trabajador, (d) => d.numero);
   }, [documentos, q, area, tipo, estado, fechas]);
 
-  const abrirExpediente = (dni: string) => navegar(`/documentos/expediente/${dni}`);
+  const abrirExpediente = (dni: string) => {
+    const id=buscarTrabajador(dni)?.idExpediente;
+    if(id)navegar(`/documentos/expediente/${id}`);
+  };
   const limpiar = () => {
     setBusqueda('');
     setArea(null);
@@ -222,10 +228,12 @@ function DocumentosRrhh() {
       <VentanaNuevoDocumento
         visible={nuevo}
         alCerrar={() => setNuevo(false)}
-        alCrear={(datos, enviar) => {
-          crearDocumento(datos, usuario.nombre, enviar);
+        alCrear={async (datos, enviar) => {
+          try {
+          await crearDocumento(datos, usuario.nombre, enviar);
           setNuevo(false);
           aviso.current?.show({ severity: 'success', summary: `Documento ${enviar ? 'enviado para firma' : 'guardado en preparación'}`, life: 3000 });
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
       />
     </div>
@@ -261,9 +269,11 @@ function MiExpediente() {
         documento={observando ? null : detalle}
         modo="trabajador"
         alCerrar={() => setIdDetalle(null)}
-        alFirmar={(d, imagen, croquis) => {
-          firmarDocumento(d, usuario.nombre, imagen, croquis);
+        alFirmar={async (d, imagen, croquis) => {
+          try {
+          await firmarDocumento(d, usuario.nombre, imagen, croquis);
           aviso.current?.show({ severity: 'success', summary: 'Documento firmado', life: 2500 });
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
         alObservar={(d) => setObservando(d)}
       />
@@ -276,10 +286,12 @@ function MiExpediente() {
         boton="Enviar observación"
         sugerencias={['Mi nombre está mal escrito', 'El cargo no es el correcto', 'Las fechas no coinciden']}
         alCerrar={() => setObservando(null)}
-        alConfirmar={(texto) => {
-          if (observando) observarDocumento(observando, texto, usuario.nombre);
+        alConfirmar={async (texto) => {
+          try {
+          if (observando) await observarDocumento(observando, texto, usuario.nombre);
           setObservando(null);
           aviso.current?.show({ severity: 'info', summary: 'Observación enviada a RR. HH.', life: 2500 });
+          } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
       />
     </div>

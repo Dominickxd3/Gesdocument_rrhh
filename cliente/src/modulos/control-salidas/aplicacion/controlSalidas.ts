@@ -12,9 +12,10 @@ export function papeletasAutorizadas(papeletas: Papeleta[], fecha: string, sede:
   return papeletas
     .filter(
       (p) =>
-        p.estado === 'aprobada' &&
+        !p.soloConsulta && p.estado === 'aprobada' &&
         p.fecha === fecha &&
-        (!sede || p.trabajador.sede === sede) &&
+        // Sin sede conocida (papeletas reales sin ficha de sede) también se muestran, para no ocultar salidas.
+        (!sede || !p.trabajador.sede || p.trabajador.sede === sede) &&
         (!q || `${p.numero} ${p.trabajador.nombre} ${p.trabajador.dni}`.toLowerCase().includes(q)),
     )
     .sort((a, b) => a.salida.localeCompare(b.salida));

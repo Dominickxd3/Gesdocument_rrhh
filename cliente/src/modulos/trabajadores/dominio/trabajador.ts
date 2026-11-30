@@ -1,6 +1,7 @@
 /** Ficha del trabajador (RF01 consultar y vincular trabajadores, RF02 gestionar jefaturas). */
 export interface Trabajador {
   dni: string;
+  idExpediente?: string;
   /** "APELLIDOS, NOMBRES", como en el ERP. */
   nombre: string;
   area: string;
@@ -37,6 +38,16 @@ export const MODALIDAD_CORTA: Record<ModalidadContrato, string> = {
 };
 
 export interface ContratoVigente {
+  asignacionFamiliar?: boolean | null;
+  fuenteRemuneracion?: string | null;
+  horario1?: string;
+  horario2?: string;
+  funciones?: string[];
+  confianza?: boolean;
+  adendaVendedor?: boolean;
+  /** Cuál adenda de obligaciones del cargo (id del catálogo de documentos). */
+  adendaObligaciones?: string;
+  meses?: number;
   modalidad: ModalidadContrato;
   /** Fecha en que se suscribió el contrato (AAAA-MM-DD). */
   fecha: string;
@@ -59,3 +70,34 @@ export function iniciales(nombre: string) {
   const [apellidos, nombres = ''] = nombre.split(',');
   return `${nombres.trim()[0] ?? ''}${apellidos.trim()[0] ?? ''}`;
 }
+
+/** ¿Tiene un domicilio real? Los que armó la primera sincronización sin calle empiezan con coma y no cuentan. */
+export const tieneDomicilio = (t: { domicilio?: string | null } | undefined) => !!t?.domicilio?.trim() && !t.domicilio.trim().startsWith(',');
+
+/** Departamentos del Perú (y la Provincia Constitucional del Callao), para elegir sin errores de escritura. */
+export const DEPARTAMENTOS_PERU = [
+  'AMAZONAS', 'ÁNCASH', 'APURÍMAC', 'AREQUIPA', 'AYACUCHO', 'CAJAMARCA', 'CALLAO', 'CUSCO', 'HUANCAVELICA', 'HUÁNUCO', 'ICA',
+  'JUNÍN', 'LA LIBERTAD', 'LAMBAYEQUE', 'LIMA', 'LORETO', 'MADRE DE DIOS', 'MOQUEGUA', 'PASCO', 'PIURA', 'PUNO', 'SAN MARTÍN',
+  'TACNA', 'TUMBES', 'UCAYALI',
+];
+
+export interface PartesDomicilio {
+  /** Calle o avenida, número (o manzana y lote) y urbanización. */
+  direccion: string;
+  distrito: string;
+  provincia: string;
+  departamento: string;
+}
+
+/** Faltantes de un domicilio por partes (vacío = completo). */
+export const faltaEnDomicilio = (p: PartesDomicilio): string[] =>
+  [
+    p.direccion.trim().length < 5 && 'la dirección',
+    !p.distrito.trim() && 'el distrito',
+    !p.provincia.trim() && 'la provincia',
+    !p.departamento.trim() && 'el departamento',
+  ].filter((x): x is string => !!x);
+
+/** Mismo formato que la sincronización: «DIRECCIÓN, DISTRITO, PROVINCIA, DEPARTAMENTO». */
+export const armarDomicilio = (p: PartesDomicilio) =>
+  [p.direccion, p.distrito, p.provincia, p.departamento].map((x) => x.trim().replace(/\s+/g, ' ').toLocaleUpperCase('es-PE')).join(', ');

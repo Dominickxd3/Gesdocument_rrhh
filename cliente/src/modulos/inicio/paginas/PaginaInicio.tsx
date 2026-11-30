@@ -7,6 +7,7 @@ import { useContador } from '@/compartido/navegacion/contadores';
 import { aDiaLocal, diaLocalDe, hoyLocal } from '@/compartido/formato/fechas';
 import {
   BarrasMeta,
+  BarrasCantidad,
   ColumnasMes,
   Pestanas,
   TarjetaGrafico,
@@ -22,12 +23,15 @@ import { useListaDescansos } from '@/modulos/descansos-medicos/aplicacion/almace
 import type { Descanso } from '@/modulos/descansos-medicos/dominio/descanso';
 import { usePapeletasCompartidas } from '@/modulos/papeletas-permiso/aplicacion/almacenPapeletas';
 import { faltaFirmaColaborador } from '@/modulos/papeletas-permiso/dominio/papeleta';
-import { repositorioBoletas } from '@/modulos/boletas-pago/aplicacion/repositorioBoletas';
+import { repositorioBoletas, useVersionBoletas } from '@/modulos/boletas-pago/aplicacion/repositorioBoletas';
 import type { Boleta } from '@/modulos/boletas-pago/dominio/boleta';
 import { CeldaPersona } from '@/compartido/componentes/TablaListado';
 import { enlaceConFiltro } from '@/compartido/navegacion/filtroDeEnlace';
 import { useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
+import { tieneDomicilio } from '@/modulos/trabajadores/dominio/trabajador';
 import '@/compartido/estilos/listados';
+// Estilo del aviso «pendiente» del colaborador (el mismo de Mis boletas y Mis descansos).
+import '@/modulos/descansos-medicos/componentes/descansos.css';
 
 /**
  * Inicio: tablero de lectura rápida.
@@ -46,8 +50,23 @@ export function PaginaInicio() {
         <h1>Hola, {usuario.nombre.split(' ')[0]}</h1>
         <p className="inicio__saludo">{gestor ? 'Así está la gestión de RR. HH. hoy.' : 'Así están tus documentos, permisos y boletas.'}</p>
       </header>
+      {!gestor && <AvisoDomicilio dni={usuario.dni} />}
       {gestor ? <TableroGestor /> : <TableroTrabajador usuario={usuario} />}
     </div>
+  );
+}
+
+/** Colaborador sin domicilio registrado: se le pide completarlo en Mi perfil (se usa en su contrato y su DJ). */
+function AvisoDomicilio({ dni }: { dni?: string }) {
+  const navegar = useNavigate();
+  const ficha = useTrabajadores().find((t) => t.dni === dni);
+  if (!ficha || tieneDomicilio(ficha)) return null;
+  return (
+    <button type="button" className="dm-pendiente-trabajador" onClick={() => navegar('/mi-perfil#domicilio')}>
+      <i className="pi pi-map-marker" aria-hidden="true" />
+      <span>Registra tu domicilio: lo necesitamos para tu contrato y tu declaración jurada.</span>
+      <i className="pi pi-angle-right" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -83,8 +102,6 @@ function diasEnMes(d: Descanso, mes: string) {
 /** Plazo de atención de cada pendiente, en días. */
 const PLAZOS = { papeletas: 1, descansos: 3, documentos: 3, incidencias: 7 };
 
-/** Metas de cumplimiento (porcentaje). Se ajustan aquí. */
-const METAS = { boletas: 95 };
 
 /* ---------- RR. HH. y Administrador ---------- */
 type Top = 'firmas' | 'papeletas' | 'descansos';
@@ -117,15 +134,19 @@ function top5(filas: { dni: string; nombre: string; area: string; valor: number 
  */
 const cacheBoletas = new Map<string, Boleta[]>();
 function useBoletasDelMes(anio: number, mes: number) {
-  const clave = `${anio}-${mes}`;
+  const usuario=useUsuarioActual();
+  const versionBoletas=useVersionBoletas();
+  const clave = `${usuario.id}:${usuario.rol}:${versionBoletas}:${anio}-${mes}`;
   const [, setVersion] = useState(0);
   useEffect(() => {
     if (cacheBoletas.has(clave)) return;
     let vigente = true;
     void (async () => {
-      const periodo = (await repositorioBoletas.listarPeriodos()).find((p) => p.anio === anio && p.mes === mes);
-      cacheBoletas.set(clave, periodo ? await repositorioBoletas.listarBoletas(periodo) : []);
-      if (vigente) setVersion((v) => v + 1);
+      try {
+        const periodo=(await repositorioBoletas.listarPeriodos()).find(p=>p.anio===anio && p.mes===mes);
+        const lista=periodo?await repositorioBoletas.listarBoletas(periodo):[];
+        if(vigente){cacheBoletas.set(clave,lista);setVersion(v=>v+1);}
+      }catch {if(vigente){cacheBoletas.set(clave,[]);setVersion(v=>v+1);}}
     })();
     return () => {
       vigente = false;
@@ -224,8 +245,8 @@ function TableroGestor() {
     if (b.firma === 'firmada') fila.valor += 1;
     porArea.set(area, fila);
   });
-  // Solo las 5 áreas que más atención necesitan.
-  const areasCriticas = [...porArea.values()].sort((a, b) => a.valor / a.total - b.valor / b.total || a.etiqueta.localeCompare(b.etiqueta, 'es')).slice(0, 5);
+  // Las 5 áreas con mayor cantidad de boletas firmadas; el tamaño del área desempata.
+  const areasMasFirmadas = [...porArea.values()].sort((a, b) => b.valor - a.valor || b.total - a.total || a.etiqueta.localeCompare(b.etiqueta, 'es')).slice(0, 5);
 
   /* --- KPI 3 y gráfico 2: tendencia de los 6 meses que terminan en el mes elegido --- */
   const meses = ultimosMeses(3, new Date(anio, mes - 1, 1));
@@ -305,8 +326,8 @@ function TableroGestor() {
       </div>
 
       <div className="gr-graficos">
-        <TarjetaGrafico titulo="Áreas con menos boletas firmadas" pregunta={`${mayuscula(nombreMes)} · la línea marca la meta (${METAS.boletas} %)`} accion={{ etiqueta: 'Ver', alPresionar: () => navegar('/boletas-pago') }}>
-          {areasCriticas.length ? <BarrasMeta filas={areasCriticas} meta={METAS.boletas} unidad="boletas" ordenado estadoDe={(pct) => (pct > 50 ? 'bien' : pct === 50 ? 'atencion' : 'critico')} /> : <p className="gr-vacio">{boletas ? `Aún no se envían boletas de ${nombreMes}.` : 'Cargando…'}</p>}
+        <TarjetaGrafico titulo="Top 5 áreas con más boletas firmadas" pregunta={`${mayuscula(nombreMes)} · ordenadas por cantidad de boletas firmadas`} accion={{ etiqueta: 'Ver', alPresionar: () => navegar('/boletas-pago') }}>
+          {areasMasFirmadas.length ? <BarrasCantidad filas={areasMasFirmadas} unidad="boletas firmadas" /> : <p className="gr-vacio">{boletas ? `Aún no se envían boletas de ${nombreMes}.` : 'Cargando…'}</p>}
         </TarjetaGrafico>
 
         <TarjetaGrafico
@@ -442,7 +463,7 @@ function TableroTrabajador({ usuario }: { usuario: UsuarioSesion }) {
     ultimosMeses(3, new Date(anio, mes - 1, 1)).map((m) => ({
       etiqueta: m.etiqueta,
       nombre: m.nombre,
-      valor: papeletas.filter((p) => p.trabajador.dni === dni && p.estado !== 'anulada' && p.fecha.startsWith(m.clave)).length,
+      valor: papeletas.filter((p) => (p.trabajador?.dni || '').trim() === (dni || '').trim() && p.estado !== 'anulada' && p.fecha.startsWith(m.clave)).length,
     })),
   );
 

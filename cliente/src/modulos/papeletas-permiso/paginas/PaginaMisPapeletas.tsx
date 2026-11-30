@@ -1,5 +1,7 @@
+import { esGestor } from '@/compartido/sesion/tipos';
+import { notificar } from '@/compartido/notificaciones/notificaciones';
 import { useAviso } from '@/compartido/notificaciones/notificaciones';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Insignia } from '@/compartido/componentes/Insignia';
 import '@/modulos/descansos-medicos/componentes/descansos.css';
 import { Button } from 'primereact/button';
@@ -9,8 +11,8 @@ import { TablaListado } from '@/compartido/componentes/TablaListado';
 import { fechaLarga } from '@/compartido/almacen/crearAlmacen';
 import '@/compartido/estilos/listados';
 import '@/modulos/documentos/componentes/expediente.css';
-import { firmarPapeleta, usePapeletasCompartidas } from '../aplicacion/almacenPapeletas';
-import { etiquetaTipo, faltaFirmaColaborador, puedeImprimir, type Papeleta, numeroPapeleta } from '../dominio/papeleta';
+import { cargarPapeletas, firmarPapeleta, usePapeletasCompartidas } from '../aplicacion/almacenPapeletas';
+import { textoConsiderar, faltaFirmaColaborador, puedeImprimir, type Papeleta, numeroPapeleta } from '../dominio/papeleta';
 import { Horario, InsigniaEstado } from '../componentes/Insignias';
 import { VentanaMiPapeleta } from '../componentes/VentanaMiPapeleta';
 import '../componentes/papeletas.css';
@@ -26,14 +28,24 @@ export function PaginaMisPapeletas() {
   const usuario = useUsuarioActual();
   const papeletas = usePapeletasCompartidas();
   const aviso = useAviso();
+
+  useEffect(() => {
+    void cargarPapeletas();
+  }, []);
+
   // Se guarda el id: así la ventana muestra la papeleta actualizada al firmarla.
   const [idAbierta, setIdAbierta] = useState<string | null>(null);
   const setAImprimir = (p: Papeleta | null) => setIdAbierta(p?.id ?? null);
 
-  const mias = useMemo(
-    () => papeletas.filter((p) => p.trabajador.dni === usuario.dni).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero),
-    [papeletas, usuario.dni],
-  );
+  const mias = useMemo(() => {
+    const dni = (usuario.dni || '').trim();
+    if (!dni) return [];
+    return papeletas
+      .filter((p) => (p.trabajador?.dni || '').trim() === dni)
+      // Las anuladas solo las ven RR. HH. y el administrador.
+      .filter((p) => p.estado !== 'anulada' || esGestor(usuario))
+      .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero);
+  }, [papeletas, usuario]);
   const abierta = mias.find((p) => p.id === idAbierta) ?? null;
   const porFirmar = mias.filter(faltaFirmaColaborador);
 
@@ -85,7 +97,7 @@ export function PaginaMisPapeletas() {
           body={(p: Papeleta) => (
             <div className="mp-motivo">
               <span>{p.motivo}</span>
-              <small>{etiquetaTipo(p.tipo)}</small>
+              <small>{textoConsiderar(p)}</small>
             </div>
           )}
         />
@@ -107,9 +119,13 @@ export function PaginaMisPapeletas() {
       <VentanaMiPapeleta
         papeleta={abierta}
         alCerrar={() => setIdAbierta(null)}
-        alFirmar={(p, imagen) => {
-          firmarPapeleta(p.id, imagen);
-          aviso.current?.show({ severity: 'success', summary: `Papeleta N° ${numeroPapeleta(p.numero)} firmada`, detail: 'Ya puedes mostrarla en vigilancia.', life: 3000 });
+        alFirmar={async (p, imagen) => {
+          try {
+            await firmarPapeleta(p.id, imagen, usuario.dni);
+            aviso.current?.show({ severity: 'success', summary: `Papeleta N° ${numeroPapeleta(p.numero)} firmada`, detail: 'Ya puedes mostrarla en vigilancia.', life: 3000 });
+          } catch (e) {
+            notificar.error('No se pudo firmar', (e as Error).message);
+          }
         }}
       />
     </div>

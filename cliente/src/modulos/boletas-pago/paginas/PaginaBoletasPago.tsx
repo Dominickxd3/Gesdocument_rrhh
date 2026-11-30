@@ -1,3 +1,7 @@
+import { Button } from 'primereact/button';
+import { pedir } from '@/compartido/api/pedir';
+import { AvisoDatosPrueba } from '@/compartido/componentes/AvisoDatosPrueba';
+import { origenBoletas } from '../aplicacion/repositorioBoletas';
 import { useAviso } from '@/compartido/notificaciones/notificaciones';
 import { useMemo, useState } from 'react';
 import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
@@ -14,8 +18,8 @@ import { AvisoPeriodoEnCurso } from '../componentes/AvisoPeriodoEnCurso';
 import { TarjetasResumen } from '../componentes/TarjetasResumen';
 import { BarraFiltros } from '../componentes/BarraFiltros';
 import { TablaBoletas } from '../componentes/TablaBoletas';
-import { BarraSeleccion } from '../componentes/BarraSeleccion';
 import { VentanaBoleta } from '../componentes/VentanaBoleta';
+import { VentanaAnularFirma } from '../componentes/VentanaAnularFirma';
 import '../componentes/boletas.css';
 import '../componentes/boletaDocumento.css';
 
@@ -33,8 +37,15 @@ export function PaginaBoletasPago() {
 
 function BoletasRrhh() {
   const boletas = useBoletas(repositorioBoletas);
-  const { periodo, configuracion, todas, boletasVisibles, seleccion, enviar } = boletas;
+  const { periodo, configuracion, todas, boletasVisibles, enviar } = boletas;
+  // Boletas reales (sistema actual) o de prueba; con las reales, las áreas son las que traen las boletas.
+  const { origen, error: errorOrigen } = origenBoletas.usar();
+  const areas = useMemo(
+    () => (origen === 'real' ? [...new Set(todas.map((b) => b.area).filter(Boolean))].sort() : AREAS),
+    [origen, todas],
+  );
   const aviso = useAviso();
+  const [cargandoErp,setCargandoErp] = useState(false);
   const [idDetalle, setIdDetalle] = useState<string | null>(null);
 
   // La ventana lee la boleta de la lista para reflejar los cambios recién hechos.
@@ -61,18 +72,22 @@ function BoletasRrhh() {
       accept: async () => notificarEnvio(await enviar(lista)),
     });
 
-  const confirmarRevertirFirma = (boleta: Boleta) =>
-    confirmDialog({
-      ...CLASES_CONFIRMACION,
-      header: 'Revertir firma',
-      message: `Se borrará la firma de ${boleta.trabajador}. La boleta quedará pendiente y deberá firmarla de nuevo.`,
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Sí, revertir',
-      accept: async () => {
-        await boletas.revertirFirma(boleta);
-        aviso.current?.show({ severity: 'success', summary: 'Firma revertida', life: 3000 });
-      },
-    });
+  // Anular firma: pide el motivo del error y reenvía la boleta al colaborador.
+  const [anulando, setAnulando] = useState<Boleta | null>(null);
+  const [enviandoAnulacion, setEnviandoAnulacion] = useState(false);
+  const confirmarRevertirFirma = (boleta: Boleta) => setAnulando(boleta);
+  const anularFirma = async (boleta: Boleta, motivo: string) => {
+    setEnviandoAnulacion(true);
+    try {
+      await boletas.revertirFirma(boleta, motivo);
+      setAnulando(null);
+      aviso.current?.show({ severity: 'success', summary: 'Firma anulada y boleta reenviada', detail: 'El colaborador la verá en «Por firmar».', life: 3500 });
+    } catch (e) {
+      aviso.current?.show({ severity: 'error', summary: 'No se pudo anular la firma', detail: (e as Error).message });
+    } finally {
+      setEnviandoAnulacion(false);
+    }
+  };
 
   const copiarEnlace = async (boleta: Boleta) => {
     const enlace = `${window.location.origin}/mis-boletas/${boleta.id}`;
@@ -84,7 +99,11 @@ function BoletasRrhh() {
     }
   };
 
-  if (!periodo || !configuracion) return null;
+  if (!periodo || !configuracion) return <div className="pagina-boletas">
+    <header className="pp-encabezado"><h1>Boletas de pago</h1></header>
+    <p role={boletas.error?'alert':'status'}>{boletas.error??(boletas.cargando?'Cargando boletas…':'No hay periodos de boletas disponibles.')}</p>
+    {!boletas.cargando && <Button label="Reintentar" icon="pi pi-refresh" className="pp-boton-secundario" onClick={boletas.reintentar}/>}
+  </div>;
   const envioMasivoBloqueado = periodo.estado === 'en_curso';
 
   return (
@@ -94,21 +113,36 @@ function BoletasRrhh() {
       <EncabezadoBoletas
         periodos={boletas.periodos}
         periodo={periodo}
-        cargando={boletas.cargando}
+        cargando={boletas.cargando || cargandoErp}
         alCambiarPeriodo={(clave) => {
           setIdDetalle(null);
           boletas.cambiarPeriodo(clave);
         }}
-        alRecargar={() => void boletas.recargar()}
+        alRecargar={async () => {
+          if(cargandoErp) return;
+          setCargandoErp(true);
+          try {
+            const carga = origen === 'real'
+              ? await pedir<{ sinPlanilla?: boolean }>('/boletas/cargar',{method:'POST',body:JSON.stringify({periodo:String(periodo.anio)+String(periodo.mes).padStart(2,'0')})})
+              : null;
+            await boletas.recargar();
+            if (carga?.sinPlanilla)
+              aviso.current?.show({severity:'info',summary:'El ERP aún no tiene esta planilla',detail:'Todavía no se calculó la planilla mensual de este periodo. Se muestran las boletas ya cargadas.',life:5000});
+            else aviso.current?.show({severity:'success',summary:'Boletas actualizadas',detail:'La información del periodo está al día.',life:3500});
+          } catch(e) { aviso.current?.show({severity:'error',summary:'No se pudo actualizar',detail:(e as Error).message}); }
+          finally {setCargandoErp(false);}
+        }}
       />
+
 
       {envioMasivoBloqueado && <AvisoPeriodoEnCurso />}
 
+      {boletas.error && <p role="alert">{boletas.error} <Button label="Reintentar" text onClick={boletas.reintentar}/></p>}
       <TarjetasResumen resumen={boletas.resumenPeriodo} />
 
       <BarraFiltros
         filtros={boletas.filtros}
-        areas={AREAS}
+        areas={areas}
         resumen={boletas.resumenFiltrado}
         pendientesEnvio={sinEnviar.length}
         envioMasivoBloqueado={envioMasivoBloqueado}
@@ -123,27 +157,25 @@ function BoletasRrhh() {
         }
       />
 
+      {origen === 'prueba' && (
+        <AvisoDatosPrueba
+          que="boletas"
+          error={errorOrigen}
+          alReintentar={() => {
+            repositorioBoletas.reintentar();
+            window.location.reload();
+          }}
+        />
+      )}
+
       <TablaBoletas
         boletas={boletasVisibles}
         cargando={boletas.cargando}
-        seleccion={seleccion}
-        alSeleccionar={boletas.setSeleccion}
         alAbrir={(b) => setIdDetalle(b.id)}
         alEnviar={(b) => void enviarUna(b)}
         alCopiarEnlace={(b) => void copiarEnlace(b)}
         alRevertirFirma={confirmarRevertirFirma}
         alLimpiarFiltros={boletas.limpiarFiltros}
-      />
-
-      <BarraSeleccion
-        cantidad={seleccion.length}
-        envioMasivoBloqueado={envioMasivoBloqueado && seleccion.length > 1}
-        enviando={boletas.enviando}
-        alEnviar={() =>
-          confirmarEnvio(seleccion, `Se publicarán ${seleccion.length} boletas en la cuenta de cada colaborador.`)
-        }
-        alExportar={() => exportarBoletasCsv(seleccion, periodo)}
-        alQuitar={() => boletas.setSeleccion([])}
       />
 
       <VentanaBoleta
@@ -157,6 +189,7 @@ function BoletasRrhh() {
         alRevertirFirma={confirmarRevertirFirma}
       />
 
+      <VentanaAnularFirma boleta={anulando} enviando={enviandoAnulacion} alCerrar={() => setAnulando(null)} alConfirmar={(b, m) => void anularFirma(b, m)} />
     </div>
   );
 }

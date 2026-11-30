@@ -2,7 +2,7 @@ import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import {
   duracionMinutos,
-  etiquetaTipo,
+  textoConsiderar,
   formatearDuracion,
   formatearHora,
   puedeEditar,
@@ -19,7 +19,8 @@ interface Propiedades {
   alCerrar: () => void;
   alAprobar: (p: Papeleta) => void;
   alRechazar: (p: Papeleta) => void;
-  alEditar: (p: Papeleta) => void;
+  /** Solo con papeletas de prueba: las reales se editan en el sistema de papeletas actual. */
+  alEditar?: (p: Papeleta) => void;
   alAnular: (p: Papeleta) => void;
   alRestaurar: (p: Papeleta) => void;
   alImprimir: (p: Papeleta) => void;
@@ -99,7 +100,7 @@ export function PanelDetalle(props: Propiedades) {
             </div>
             <div>
               <dt>Considerar como</dt>
-              <dd>{etiquetaTipo(p.tipo)}</dd>
+              <dd>{textoConsiderar(p)}</dd>
             </div>
             <div className="ancho-completo">
               <dt>Motivo</dt>
@@ -150,12 +151,12 @@ export function PanelDetalle(props: Propiedades) {
                 tooltipOptions={{ showOnDisabled: true, position: 'top' }}
                 onClick={() => props.alImprimir(p)}
               />
-              {puedeEditar(p) && <Button label="Editar" icon="pi pi-pencil" text onClick={() => props.alEditar(p)} />}
-              {p.estado === 'anulada' ? (
+              {puedeEditar(p) && props.alEditar && <Button label="Editar" icon="pi pi-pencil" text onClick={() => props.alEditar?.(p)} />}
+              {!p.soloConsulta && (p.estado === 'anulada' ? (
                 <Button label="Restaurar" icon="pi pi-replay" text onClick={() => props.alRestaurar(p)} />
               ) : (
                 <Button label="Anular" icon="pi pi-ban" text className="pp-boton-peligro" onClick={() => props.alAnular(p)} />
-              )}
+              ))}
             </div>
           </footer>
         </div>

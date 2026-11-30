@@ -49,8 +49,8 @@ export function PaginaMisDescansos() {
     });
 
   const enviarAviso = (datos: DatosAviso) =>
-    confirmarEnvio('RR. HH. recibirá tu aviso de ausencia.', () => {
-      const numero = enviarAvisoRrhh(datos, usuario.nombre, idBorrador);
+    confirmarEnvio('RR. HH. recibirá tu aviso de ausencia.', async () => {
+      const numero = await enviarAvisoRrhh(datos, usuario.nombre, idBorrador);
       setEditando(null);
       avisar(
         `Aviso N° ${numero} enviado`,
@@ -81,10 +81,11 @@ export function PaginaMisDescansos() {
     });
 
   const enviarDocumentos = (d: Descanso, nuevos: Parameters<typeof presentarSustentos>[1]) =>
-    confirmarEnvio('RR. HH. revisará los documentos que adjuntaste.', () => {
-      presentarSustentos(d, nuevos, usuario.nombre);
+    confirmarEnvio('RR. HH. revisará los documentos que adjuntaste.', async () => {
+      await presentarSustentos(d, nuevos, usuario.nombre);
       avisar('Documentos enviados', 'RR. HH. los revisará.');
     });
+
 
   return (
     <div className="pagina-papeletas pagina-descansos">

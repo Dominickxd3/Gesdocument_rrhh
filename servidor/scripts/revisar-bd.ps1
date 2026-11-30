@@ -5,8 +5,17 @@
 #   powershell -ExecutionPolicy Bypass -File servidor\scripts\revisar-bd.ps1 -Script erp-profundo  -> revisión profunda del ERP (relaciones y planilla)
 #   powershell -ExecutionPolicy Bypass -File servidor\scripts\revisar-bd.ps1 -Script erp-objetos   -> todos los SP, vistas, funciones y triggers del ERP con su código
 # Pide usuario y contraseña en la terminal (la contraseña no se muestra ni se guarda en ningún archivo).
-param([ValidateSet('bd', 'erp', 'erp-directo', 'erp-profundo', 'erp-objetos')][string]$Script = 'bd')
+#   (domicilios: powershell -ExecutionPolicy Bypass -File servidor\scripts\revisar-bd.ps1 -Script domicilios)
+#   (mi-domicilio: powershell -ExecutionPolicy Bypass -File servidor\scripts\revisar-bd.ps1 -Script mi-domicilio -Dni 12345678)
+#   (login-erp: powershell -ExecutionPolicy Bypass -File servidor\scripts\revisar-bd.ps1 -Script login-erp)
+param(
+  [ValidateSet('bd', 'erp', 'erp-directo', 'erp-profundo', 'erp-objetos', 'domicilios', 'login-erp', 'planilla-erp', 'mi-domicilio')][string]$Script = 'bd',
+  [string]$Dni = ''
+)
 $ErrorActionPreference = 'Stop'
+# mi-domicilio: el DNI se pasa al ejecutar (no se guarda en el script, que se sube a git).
+if ($Script -eq 'mi-domicilio' -and $Dni -notmatch '^[0-9]{8,12}$') { throw 'Indica el DNI: -Dni 12345678' }
+$variables = if ($Dni) { @('-v', "DNI=$Dni") } else { @() }
 $carpeta = Join-Path $PSScriptRoot 'salida'
 New-Item -ItemType Directory -Force $carpeta | Out-Null
 $sql = Join-Path $PSScriptRoot "revisar-$Script.sql"
@@ -18,7 +27,7 @@ $clave = Read-Host 'Contraseña (no se muestra al escribir)' -AsSecureString
 $env:SQLCMDPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($clave))
 try {
   Write-Host "Consultando $servidor ... (puede tardar unos minutos)"
-  sqlcmd -S $servidor -U $usuario -l 30 -i $sql -o $salida -W -s '|' -f 65001
+  sqlcmd -S $servidor -U $usuario -l 30 -i $sql -o $salida -W -s '|' -f 65001 @variables
   if ($LASTEXITCODE -eq 0) { Write-Host "Listo: $salida" -ForegroundColor Green } else { Write-Host "sqlcmd terminó con error ($LASTEXITCODE). Revisa $salida" -ForegroundColor Red }
 } finally {
   Remove-Item Env:SQLCMDPASSWORD -ErrorAction SilentlyContinue

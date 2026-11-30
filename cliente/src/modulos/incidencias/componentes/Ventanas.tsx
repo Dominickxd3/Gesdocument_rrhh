@@ -78,7 +78,7 @@ export function VistaMemorandum({
       }
     >
       {i?.memorandum && (
-        <div className={`dm-visor${paginado ? ' es-paginado' : ''}`} style={{ zoom, ...paginas.estilo }} ref={visor}>
+        <div data-archivo-categoria={i?.numero?"incidencias":undefined} data-archivo-id={i?.id} data-archivo-dni={i?.dni} className={`dm-visor${paginado ? ' es-paginado' : ''}`} style={{ zoom, ...paginas.estilo }} ref={visor}>
           <HojaPaginada activo={paginado} marca={<MarcaAgua />} alDeslizar={(paso) => paginas.ir(paginas.pagina + paso)}>
           <HojaCartaImputacion
             modelo={i.memorandum.modelo}

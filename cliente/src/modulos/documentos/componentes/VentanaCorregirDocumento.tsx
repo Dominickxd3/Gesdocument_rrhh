@@ -9,7 +9,7 @@ import { nombreLegible } from '@/modulos/trabajadores/dominio/trabajador';
 import type { Correccion } from '../aplicacion/almacenDocumentos';
 import { CamposContrato, contratoCompleto, type FormularioContrato } from './CamposContrato';
 
-export type AccionCorreccion = 'corregir' | 'retirar' | 'eliminar';
+export type AccionCorreccion = 'corregir' | 'retirar' | 'eliminar' | 'anular';
 
 interface Propiedades {
   documento: Documento | null;
@@ -18,6 +18,7 @@ interface Propiedades {
   alCorregir: (d: Documento, c: Correccion) => void;
   alRetirar: (d: Documento, motivo: string) => void;
   alEliminar: (d: Documento) => void;
+  alAnular?: (d: Documento, motivo: string) => void;
 }
 
 type Forma = 'datos' | 'plantilla' | 'archivo';
@@ -33,6 +34,7 @@ const aFormulario = (c: DatosContrato): FormularioContrato => ({
   horario2: c.horario2,
   funciones: c.funciones.join('\n'),
   adendaVendedor: !!c.adendaVendedor,
+  adendaObligaciones: c.adendaObligaciones ?? (c.adendaVendedor ? 'vendedor' : null),
 });
 
 const aContrato = (f: FormularioContrato, base: DatosContrato): DatosContrato => ({
@@ -48,10 +50,11 @@ const aContrato = (f: FormularioContrato, base: DatosContrato): DatosContrato =>
   horario2: f.horario2.trim(),
   funciones: f.funciones.split('\n').map((x) => x.trim()).filter(Boolean),
   adendaVendedor: f.adendaVendedor,
+  adendaObligaciones: f.adendaVendedor ? (f.adendaObligaciones ?? undefined) : undefined,
 });
 
 /** RR. HH. corrige un documento que aún no se firma, retira un envío equivocado o elimina un borrador. */
-export function VentanaCorregirDocumento({ documento: d, accion, alCerrar, alCorregir, alRetirar, alEliminar }: Propiedades) {
+export function VentanaCorregirDocumento({ documento: d, accion, alCerrar, alCorregir, alRetirar, alEliminar, alAnular }: Propiedades) {
   const [motivo, setMotivo] = useState('');
   const [forma, setForma] = useState<Forma>('plantilla');
   const [archivo, setArchivo] = useState<string | null>(null);
@@ -70,6 +73,37 @@ export function VentanaCorregirDocumento({ documento: d, accion, alCerrar, alCor
   const borrador = d.estado === 'preparacion';
   const nombre = etiquetaTipo(d.tipo);
   const motivoListo = motivo.trim().length >= 5;
+
+  if (accion === 'anular') {
+    return (
+      <Dialog
+        visible
+        onHide={alCerrar}
+        header="Anular documento firmado"
+        className="pp-ventana"
+        style={{ width: '480px' }}
+        breakpoints={{ '640px': '94vw' }}
+        draggable={false}
+        footer={
+          <div className="pp-ventana__pie">
+            <Button label="Cancelar" text onClick={alCerrar} />
+            <Button label="Anular" icon="pi pi-ban" severity="danger" disabled={!motivoListo} onClick={() => alAnular?.(d, motivo)} />
+          </div>
+        }
+      >
+        <div className="pp-formulario">
+          <p className="tr-nota">
+            El <strong>{nombre}</strong> que firmó {nombreLegible(d.trabajador)} quedará como <strong>Anulado</strong>. No se borra: conserva su firma y su historial, y la copia en la red se marca como anulada. El requisito vuelve a faltar en el expediente para que prepares uno nuevo.
+          </p>
+          <label className="pp-campo">
+            <span className="pp-campo__etiqueta">¿Por qué lo anulas? *</span>
+            <InputTextarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} autoResize placeholder="Ej.: el sueldo del contrato está mal consignado" />
+            <small className="pp-campo__ayuda">Queda en el historial y el trabajador recibe un aviso con este motivo.</small>
+          </label>
+        </div>
+      </Dialog>
+    );
+  }
 
   if (accion !== 'corregir') {
     const retirar = accion === 'retirar';
