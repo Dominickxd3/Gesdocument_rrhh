@@ -25,3 +25,4 @@ servidor/privado/
 /servidor/scripts/revisar-*.sql
 
 /cliente/configuracion-publica.local.json
+/cliente/public/web.config
