@@ -2,8 +2,9 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateRange(1024,65535)][int]$PuertoApi = 3200,
-    [ValidateRange(1024,65535)][int]$PuertoCliente = 8088
+    [ValidateRange(1024,65535)][int]$PuertoApi = 3210,
+    [ValidateRange(1024,65535)][int]$PuertoCliente = 8088,
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$SitioExistente = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,6 +13,7 @@ $carpetaServidor = Join-Path $raizProyecto 'servidor'
 $carpetaCliente = Join-Path $raizProyecto 'cliente\dist'
 $nombreServicio = 'GesdocumentRRHH-API'
 $nombreSitio = 'GesdocumentRRHH'
+if ($SitioExistente) { $nombreSitio = $SitioExistente }
 $carpetaServicio = Join-Path $env:ProgramData 'GesdocumentRRHH\servicio'
 
 function Comprobar-Puerto([int]$Puerto) {
@@ -39,21 +41,54 @@ $textoEnv = [IO.File]::ReadAllText($rutaEnv)
 if ($textoEnv -notmatch "(?m)^PUERTO\s*=\s*$PuertoApi\s*$") { throw "Configura PUERTO=$PuertoApi en servidor\.env antes de continuar." }
 if ($textoEnv -notmatch '(?m)^SESION_SECRETO\s*=\s*\S.{31,}$') { throw 'Configura SESION_SECRETO con al menos 32 caracteres.' }
 Comprobar-Puerto $PuertoApi
-Comprobar-Puerto $PuertoCliente
+if (!$SitioExistente) { Comprobar-Puerto $PuertoCliente }
 
 Import-Module WebAdministration -ErrorAction Stop
-if (Test-Path "IIS:\Sites\$nombreSitio") { throw "Ya existe el sitio IIS $nombreSitio. No se modifico." }
-if (Test-Path "IIS:\AppPools\$nombreSitio") { throw "Ya existe el pool IIS $nombreSitio. No se modifico." }
+if ($SitioExistente) {
+    if (!(Test-Path "IIS:\Sites\$nombreSitio")) { throw "No existe el sitio $nombreSitio." }
+    $sitio = Get-Website -Name $nombreSitio
+    $rutaActual = [Environment]::ExpandEnvironmentVariables($sitio.PhysicalPath).TrimEnd('\')
+    if ($rutaActual -ne $raizProyecto.TrimEnd('\') -and $rutaActual -ne $carpetaCliente.TrimEnd('\')) {
+        throw 'El sitio indicado apunta a otra aplicacion. No se modifico.'
+    }
+    $bindingPrueba = @(Get-WebBinding -Name $nombreSitio -Protocol http | Where-Object {
+        $_.bindingInformation -match '^([0-9.]+|\*):\d+:$'
+    } | Select-Object -First 1)
+    if (!$bindingPrueba.Count) { throw 'Para verificar localmente el sitio existente, conserva su binding HTTP por IP sin hostname.' }
+    $partesBinding = $bindingPrueba[0].bindingInformation.Split(':')
+    $ipPrueba = $partesBinding[0]
+    if ($ipPrueba -eq '*' -or $ipPrueba -eq '0.0.0.0') { $ipPrueba = '127.0.0.1' }
+    if ([int]$partesBinding[1] -eq $PuertoApi) { throw 'El backend no puede usar el puerto del sitio IIS.' }
+    $urlPrueba = 'http://' + $ipPrueba + ':' + $partesBinding[1]
+} else {
+    if (Test-Path "IIS:\Sites\$nombreSitio") { throw "Ya existe el sitio IIS $nombreSitio. Usa -SitioExistente para conservarlo." }
+    if (Test-Path "IIS:\AppPools\$nombreSitio") { throw "Ya existe el pool IIS $nombreSitio. No se modifico." }
+    $urlPrueba = "http://127.0.0.1:$PuertoCliente"
+}
 $modulos = @(Get-WebGlobalModule | Select-Object -ExpandProperty Name)
 if ($modulos -notcontains 'RewriteModule' -or $modulos -notcontains 'ApplicationRequestRouting') {
     throw 'IIS necesita URL Rewrite 2.1 y Application Request Routing 3. Instala ambos desde iis.net y repite este comando. Aun no se creo el servicio.'
 }
 # No publicar el directorio del repositorio: IIS solo sirve cliente\dist.
-if (Get-Website | Where-Object { $_.PhysicalPath.TrimEnd('\') -eq $raizProyecto.TrimEnd('\') }) {
+if (Get-Website | Where-Object { $_.Name -ne $SitioExistente -and $_.PhysicalPath.TrimEnd('\') -eq $raizProyecto.TrimEnd('\') }) {
     throw 'Hay un sitio IIS apuntando a la raiz del repositorio. Corrige su ruta fisica antes de continuar.'
 }
 
 New-Item -ItemType Directory -Path $carpetaServicio -Force | Out-Null
+& icacls.exe $carpetaServicio /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-20:(OI)(CI)RX' | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'No se pudieron configurar los permisos del directorio del servicio.' }
+$carpetaLogs = Join-Path $carpetaServicio 'logs'
+New-Item -ItemType Directory -Path $carpetaLogs -Force | Out-Null
+& icacls.exe $carpetaLogs /grant:r '*S-1-5-20:(OI)(CI)M' | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'No se pudieron habilitar los registros para NetworkService.' }
+$nombreBackup = 'GesdocumentRRHH-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+Backup-WebConfiguration -Name $nombreBackup
+foreach ($rutaConfig in @((Join-Path $carpetaCliente 'web.config'), (Join-Path $raizProyecto 'cliente\public\web.config'))) {
+    if (Test-Path $rutaConfig) {
+        $prefijoBackup = if ($rutaConfig -like '*\dist\*') { 'dist' } else { 'public' }
+        Copy-Item -LiteralPath $rutaConfig -Destination (Join-Path $carpetaServicio "$nombreBackup-$prefijoBackup.config")
+    }
+}
 $script:wrapper = Join-Path $carpetaServicio 'GesdocumentRRHH-API.exe'
 if (!(Test-Path $wrapper)) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -106,6 +141,7 @@ $webConfig = @"
   <system.webServer>
     <directoryBrowse enabled="false" />
     <rewrite><rules>
+      <clear />
       <rule name="API local" stopProcessing="true">
         <match url="^api(?:/(.*))?$" />
         <action type="Rewrite" url="http://127.0.0.1:$PuertoApi/api/{R:1}" appendQueryString="true" />
@@ -127,18 +163,25 @@ Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.w
 [IO.File]::WriteAllText((Join-Path $carpetaCliente 'web.config'), $webConfig, [Text.UTF8Encoding]::new($false))
 # Vite copiara esta configuracion a dist en las siguientes compilaciones.
 [IO.File]::WriteAllText((Join-Path $raizProyecto 'cliente\public\web.config'), $webConfig, [Text.UTF8Encoding]::new($false))
-New-WebAppPool -Name $nombreSitio | Out-Null
-Set-ItemProperty "IIS:\AppPools\$nombreSitio" -Name managedRuntimeVersion -Value ''
-Set-ItemProperty "IIS:\AppPools\$nombreSitio" -Name autoStart -Value $true
-# Prueba inicial solo local. Agregar dominio/certificado HTTPS antes del acceso de usuarios.
-New-Website -Name $nombreSitio -PhysicalPath $carpetaCliente -ApplicationPool $nombreSitio -IPAddress '127.0.0.1' -Port $PuertoCliente | Out-Null
+if ($SitioExistente) {
+    # Conservar todos los bindings HTTP/HTTPS y certificados del sitio existente.
+    Set-ItemProperty "IIS:\Sites\$nombreSitio" -Name physicalPath -Value $carpetaCliente
+    $poolActual = (Get-Website -Name $nombreSitio).ApplicationPool
+    Set-ItemProperty "IIS:\AppPools\$poolActual" -Name autoStart -Value $true
+} else {
+    New-WebAppPool -Name $nombreSitio | Out-Null
+    Set-ItemProperty "IIS:\AppPools\$nombreSitio" -Name managedRuntimeVersion -Value ''
+    Set-ItemProperty "IIS:\AppPools\$nombreSitio" -Name autoStart -Value $true
+    New-Website -Name $nombreSitio -PhysicalPath $carpetaCliente -ApplicationPool $nombreSitio -IPAddress '127.0.0.1' -Port $PuertoCliente | Out-Null
+}
 Set-ItemProperty "IIS:\Sites\$nombreSitio" -Name serverAutoStart -Value $true
 Set-Service W3SVC -StartupType Automatic
 Start-Service W3SVC
-$pagina = Invoke-WebRequest "http://127.0.0.1:$PuertoCliente/" -UseBasicParsing -TimeoutSec 15
-$apiIis = Invoke-RestMethod "http://127.0.0.1:$PuertoCliente/api/salud" -TimeoutSec 15
+if ((Get-Website -Name $nombreSitio).State -ne 'Started') { Start-Website -Name $nombreSitio }
+$pagina = Invoke-WebRequest "$urlPrueba/iniciar-sesion" -UseBasicParsing -TimeoutSec 15
+$apiIis = Invoke-RestMethod "$urlPrueba/api/salud" -TimeoutSec 15
 if ($pagina.StatusCode -ne 200 -or $apiIis.estado -ne 'activo') { throw 'Revisa el sitio IIS: fallo la verificacion final.' }
-Write-Host "Listo: API automatica ($PuertoApi) y cliente IIS automatico: http://127.0.0.1:$PuertoCliente"
+Write-Host "Listo: API automatica ($PuertoApi), rutas React y proxy /api verificados en $urlPrueba."
 Write-Host "Logs: $carpetaServicio\logs"
 Write-Host 'Pendiente: HTTPS/dominio y permisos de lectura/escritura en la carpeta compartida para la cuenta del servicio.'
 Write-Host 'NetworkService accede a la red como la cuenta del equipo DOMINIO\SERVIDOR$. Si usas otra cuenta, configurala en services.msc > Gesdocument RRHH - API > Iniciar sesion.'
