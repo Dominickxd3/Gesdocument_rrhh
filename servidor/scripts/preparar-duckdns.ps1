@@ -10,7 +10,7 @@ if ($LASTEXITCODE -ne 0) { throw 'No se pudieron proteger los permisos de la car
 $seguro = Read-Host 'Token de DuckDNS (entrada oculta)' -AsSecureString
 $puntero = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro)
 try {
-    $texto = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($puntero)
+    $texto = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($puntero).Trim()
     if ($texto -notmatch '^[a-fA-F0-9-]{36}$') { throw 'El formato del token no es valido.' }
     $bytes = [Text.Encoding]::UTF8.GetBytes($texto)
     $cifrado = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)
