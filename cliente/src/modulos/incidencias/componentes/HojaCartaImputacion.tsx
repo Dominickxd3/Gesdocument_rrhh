@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { fechaEnTexto } from '@/compartido/formato/montos';
-import { MarcaAgua } from '@/modulos/documentos/componentes/VistaDocumento';
+import { MarcaAgua, useFirmaEmpleador } from '@/modulos/documentos/componentes/VistaDocumento';
 import { PIE_DOCUMENTOS } from '@/modulos/documentos/componentes/HojasIngreso';
 import '@/modulos/documentos/componentes/hojasIngreso.css';
 import { PARRAFO_EXHORTO, buscarModelo, parrafoBase, parrafoPlazo, type IdModelo } from '../dominio/modelosImputacion';
@@ -48,6 +48,7 @@ interface Propiedades {
  * Firman la empresa (izquierda) y el trabajador (derecha).
  */
 export function HojaCartaImputacion({ modelo: id, trabajador, dni, area, fecha, hechos, plazo, firma }: Propiedades) {
+  const firmaEmpleador = useFirmaEmpleador();
   const m = buscarModelo(id);
   const nombre = trabajador.replace(',', '');
   return (
@@ -82,7 +83,13 @@ export function HojaCartaImputacion({ modelo: id, trabajador, dni, area, fecha, 
         <p>Atentamente,</p>
         <div className="doc-firmas carta-imputacion__firmas">
           <div className="doc-firmas__parte">
-            <div className="doc-firmas__espacio" />
+            <div className="doc-firmas__espacio">
+              {firmaEmpleador ? (
+                <img className="doc-firma-empresa" src={firmaEmpleador} alt="Firma del representante de la empresa" />
+              ) : (
+                <small className="ing-firma__pendiente">Firma de la empresa no configurada</small>
+              )}
+            </div>
             <span className="doc-firmas__linea" />
             <strong>GRUPO PECUARIO S.A.C.</strong>
             <span>Gestión Humana</span>

@@ -109,11 +109,15 @@ function HojaAdenda({ datos, firma, pagina = 1, total = 1 }: { datos: DatosAdend
  * Firma del representante: la misma que se sube en Boletas → Configuración (una sola firma para todos los documentos).
  * Se lee una vez por apertura de la vista previa.
  */
-function useFirmaEmpleador() {
-  const [firma, setFirma] = useState<string | null>(null);
+export function useFirmaEmpleador() {
+  const [firma, setFirma] = useState<string | null>(import.meta.env.VITE_FIRMA_GERENTE_GENERAL || null);
   useEffect(() => {
+    let activo = true;
     // Si no se subió una firma en Configuración, queda la del Gerente General (VITE_FIRMA_GERENTE_GENERAL).
-    void repositorioBoletas.obtenerConfiguracion().then((c) => setFirma(c.firmaEmpleador || FIRMA_GERENTE_GENERAL));
+    void repositorioBoletas.obtenerConfiguracion()
+      .then((c) => { if (activo) setFirma(c.firmaEmpleador || FIRMA_GERENTE_GENERAL); })
+      .catch(() => { if (activo) setFirma(FIRMA_GERENTE_GENERAL); });
+    return () => { activo = false; };
   }, []);
   return firma;
 }
