@@ -14,6 +14,10 @@ import {
 } from '../dominio/papeleta';
 
 /** Sin filtro de trabajador se traen los últimos 6 meses (RR. HH.); el trabajador ve todas las suyas. */
+/** ¿Seguridad de `sede` ve la papeleta de un trabajador de `sedeTrabajador`? (misma regla que su pantalla) */
+const sedeVisible = (sede: string | null | undefined, sedeTrabajador: string | null | undefined) =>
+  !sede?.trim() || !sedeTrabajador?.trim() || sedeTrabajador.trim() === sede.trim();
+
 const DIAS_POR_DEFECTO = 183;
 const DECISIONES: DecisionPapeleta[] = ['aprobada', 'rechazada', 'anulada', null];
 
@@ -39,14 +43,17 @@ export class ServicioPapeletas {
     return this.publicar((await this.repositorio.obtener(id))!);
   }
 
+  /**
+   * Papeletas aprobadas que ve Seguridad (CUS17): las de su sede y las de trabajadores sin sede registrada
+   * (para no ocultar salidas). Un vigilante sin sede asignada ve las de todas las sedes.
+   */
   async paraSeguridad(sede: string | null, desde: unknown, hasta: unknown) {
-    if(!sede) return [];
     const filas=await this.repositorio.listar({dni:null,desde:validarFecha(desde,'Desde'),hasta:validarFecha(hasta,'Hasta')});
-    return filas.filter(f=>!f.SoloConsulta && f.Sede===sede && estadoEfectivo(f)==='aprobada').map(f=>this.aApi(f));
+    return filas.filter(f=>!f.SoloConsulta && estadoEfectivo(f)==='aprobada' && sedeVisible(sede,f.Sede)).map(f=>this.aApi(f));
   }
   async registrarSalidaSeguridad(id:number,horaSalida:unknown,nota:unknown,usuario:string,sede:string|null) {
     const fila=await this.existente(id);
-    if(!sede || fila.Sede!==sede) throw new ForbiddenException('No tienes acceso a esta sede.');
+    if(!sedeVisible(sede,fila.Sede)) throw new ForbiddenException('No tienes acceso a esta sede.');
     return this.registrarSalida(id,horaSalida,nota,usuario);
   }
 
