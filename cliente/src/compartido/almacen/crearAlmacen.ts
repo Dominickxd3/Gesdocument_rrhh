@@ -34,12 +34,27 @@ const formatoCorto = new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: '
 const formatoMomento = new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const formatoLargo = new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
+/** La ficha ERP puede tener remuneracion sin fecha de suscripcion del contrato. */
+function formatearFecha(iso: string | null | undefined, formato: Intl.DateTimeFormat): string {
+  if (typeof iso !== 'string' || !iso.trim()) return '—';
+  const texto = iso.trim();
+  const fecha = new Date(texto.length === 10 ? `${texto}T12:00:00` : texto);
+  if (!Number.isFinite(fecha.getTime())) return '—';
+  const partes = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/.exec(texto);
+  if (partes) {
+    const [, anio, mes, dia] = partes;
+    const calendario = new Date(`${anio}-${mes}-${dia}T12:00:00Z`);
+    if (calendario.getUTCFullYear() !== Number(anio) || calendario.getUTCMonth() + 1 !== Number(mes) || calendario.getUTCDate() !== Number(dia)) return '—';
+  }
+  return formato.format(fecha);
+}
+
 /** 2026-11-19 → 19-nov */
-export const fechaCorta = (iso: string) => formatoCorto.format(new Date(iso.length === 10 ? `${iso}T12:00:00` : iso)).replace('.', '');
+export const fechaCorta = (iso: string | null | undefined) => formatearFecha(iso, formatoCorto).replace('.', '');
 /** ISO → 19-nov, 09:20 a. m. */
-export const momento = (iso: string) => formatoMomento.format(new Date(iso));
+export const momento = (iso: string | null | undefined) => formatearFecha(iso, formatoMomento);
 /** 2026-11-19 → 19/11/2026 */
-export const fechaLarga = (iso: string) => formatoLargo.format(new Date(iso.length === 10 ? `${iso}T12:00:00` : iso));
+export const fechaLarga = (iso: string | null | undefined) => formatearFecha(iso, formatoLargo);
 
 /** Generador pseudoaleatorio con semilla (datos ficticios estables). */
 export function crearAleatorio(semilla: number) {

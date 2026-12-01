@@ -194,7 +194,7 @@ function VentanaFicha({ trabajador: t, alCerrar, alEditar }: { trabajador: Traba
             ) : (
             <dl className="doc-contrato">
               <div className="ancho-completo"><dt>Modalidad</dt><dd>{MODALIDAD_CORTA[t.contrato.modalidad]}</dd></div>
-              <div><dt>Suscrito el</dt><dd>{fechaLarga(t.contrato.fecha)}</dd></div>
+              <div><dt>Suscrito el</dt><dd>{fechaLarga(t.contrato.fecha) === '—' ? <PorCompletar /> : fechaLarga(t.contrato.fecha)}</dd></div>
               <div><dt>Cargo del contrato</dt><dd>{t.contrato.cargo}</dd></div>
               <div><dt>Remuneración</dt><dd>S/ {t.contrato.remuneracion.toLocaleString('en-US', { minimumFractionDigits: 2 })}</dd></div>
             </dl>
