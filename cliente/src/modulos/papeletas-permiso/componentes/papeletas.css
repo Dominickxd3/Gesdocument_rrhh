@@ -752,7 +752,17 @@
 }
 .pp-copia__firmas > div { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 3.6em; }
 .pp-copia__logo { position: absolute; top: 0; left: 1.6em; width: 2.6em; }
-.pp-copia__firmante { padding-left: 7.5em; font-size: 1.05em; }
+/* Nombre del jefe junto al logo: como máximo dos líneas, sin salirse del área de la firma (nombres largos). */
+.pp-copia__firmante {
+  display: -webkit-box;
+  padding-left: 4.8em;
+  overflow: hidden;
+  font-size: 0.95em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .pp-copia__linea { padding-top: 0.15em; border-top: 1px solid #000; text-align: center; }
 
 @media print {
