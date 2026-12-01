@@ -20,6 +20,8 @@ export interface TrabajadorApi {
   jefeDni: string;
   historialJefes: { jefe: string; desde: string }[];
   domicilio: string;
+  /** Rol en la plataforma (gd.Usuario por DNI); sin usuario todavía: trabajador. */
+  rol: string;
   contrato: { modalidad: string; fecha: string; cargo: string; remuneracion: number | null; clausulaRemuneracion: string; asignacionFamiliar: boolean | null; fuenteRemuneracion: string | null };
 }
 
@@ -47,6 +49,8 @@ export interface CambiosContacto {
   domicilio?: string;
   /** El propio colaborador: solo puede registrar su domicilio si aún no tiene uno (después lo cambia RR. HH.). */
   soloSiVacio?: boolean;
+  /** Sede donde trabaja (RR. HH.); Seguridad controla las salidas de su sede. Vacío la quita. */
+  sede?: string;
 }
 
 const fecha = (valor: Date | null) => (valor ? valor.toISOString().slice(0, 10) : '');
@@ -62,7 +66,7 @@ export class ServicioTrabajadores {
   async listarActivos(dni: string | null = null): Promise<TrabajadorApi[]> {
     const resultado = await (await this.bd.consulta()).input('dni',sql.VarChar(15),dni).query(`
       SELECT e.Id AS ExpedienteId, a.Dni, a.NombreCompleto, a.Area, a.Cargo, a.TipoTrabajador, a.RegimenPensionario, a.Correo, a.Telefono,
-             a.Sede, a.FechaIngreso, a.Domicilio, a.JefeDni,
+             a.Sede, a.FechaIngreso, a.Domicilio, a.JefeDni, us.CodigoRol AS RolPlataforma,
              c.Modalidad AS ContratoModalidad, c.Fecha AS ContratoFecha, c.Cargo AS ContratoCargo,
              c.Remuneracion AS ContratoRemuneracion, c.ClausulaRemuneracion,
              nom.SueldoBasico, nom.AnoMes AS PeriodoSueldo,
@@ -74,6 +78,7 @@ export class ServicioTrabajadores {
       FROM gd.vw_TrabajadoresActivos a
       JOIN gd.ExpedientePublico e ON e.Dni=a.Dni
       LEFT JOIN gd.Trabajador j ON j.Dni = a.JefeDni
+      OUTER APPLY (SELECT TOP 1 u.CodigoRol FROM gd.Usuario u WHERE u.Dni = a.Dni ORDER BY u.Activo DESC) us
       LEFT JOIN gd.TrabajadorContrato c ON c.Dni = a.Dni
       OUTER APPLY (SELECT TOP 1 pt.SueldoBasico, pp.AnoMes, pt.IdPeriodoERP
         FROM gd.PlanillaTrabajador pt JOIN gd.PlanillaPeriodo pp ON pp.IdPeriodoERP=pt.IdPeriodoERP
@@ -113,6 +118,7 @@ export class ServicioTrabajadores {
       jefeDni: f.JefeDni ?? '',
       historialJefes: historial.get(f.Dni) ?? [],
       domicilio: f.Domicilio ?? '',
+      rol: f.RolPlataforma ?? 'trabajador',
       contrato: {
         modalidad: f.ContratoModalidad ?? 'incremento_actividad',
         fecha: fecha(f.ContratoFecha),
@@ -135,6 +141,8 @@ export class ServicioTrabajadores {
     const telefono = texto(cambios.telefono);
     const jefeDni = texto(cambios.jefeDni);
     const domicilio = texto(cambios.domicilio);
+    const sede = texto(cambios.sede);
+    if (sede && sede.length > 100) throw new BadRequestException('Sede no válida.');
     if (domicilio && (domicilio.length < 8 || domicilio.length > 300 || domicilio.startsWith(','))) {
       throw new BadRequestException('Domicilio no válido: escribe la calle, el número y el distrito.');
     }
@@ -149,6 +157,7 @@ export class ServicioTrabajadores {
       .input('jefe', sql.VarChar(15), jefeDni)
       .input('domicilio', sql.NVarChar(300), domicilio)
       .input('soloSiVacio', sql.Bit, cambios.soloSiVacio ? 1 : 0)
+      .input('sede', sql.NVarChar(100), sede)
       .input('usuario', sql.VarChar(80), usuario.slice(0, 80))
       .query(`
         SET XACT_ABORT ON;
@@ -169,6 +178,7 @@ export class ServicioTrabajadores {
               Telefono  = CASE WHEN @telefono IS NULL THEN Telefono ELSE NULLIF(@telefono, '') END,
               JefeDni   = CASE WHEN @jefe     IS NULL THEN JefeDni  ELSE NULLIF(@jefe, '') END,
               Domicilio = CASE WHEN @domicilio IS NULL THEN Domicilio ELSE NULLIF(@domicilio, N'') END,
+              Sede      = CASE WHEN @sede IS NULL THEN Sede ELSE NULLIF(@sede, N'') END,
               ModificadoPor = @usuario, FechaModificacion = SYSDATETIME()
           WHERE Dni = @dni;
         COMMIT TRANSACTION;
@@ -178,6 +188,45 @@ export class ServicioTrabajadores {
     if (ok === -1) throw new BadRequestException('El jefe elegido no es un trabajador activo.');
     if (ok === -2) throw new BadRequestException('Tu domicilio ya está registrado. Para cambiarlo, comunícate con Gestión Humana.');
     if (ok !== 1) throw new NotFoundException('Trabajador no encontrado.');
+    this.tiempo.emitir('trabajadores', dni);
+  }
+
+  /**
+   * RR. HH. o el administrador asigna el rol en la plataforma a un trabajador (p. ej. Seguridad).
+   * Si aún no tiene usuario, se le crea uno con su DNI: cuando entre con Google, se une a ese usuario por su DNI.
+   * RR. HH. solo asigna Colaborador o Seguridad; Administrador y RR. HH. solo los asigna el administrador.
+   */
+  async asignarRol(dni: string, rol: unknown, quien: { id: string; rol: string }): Promise<void> {
+    const ROLES = ['trabajador', 'seguridad', 'rrhh', 'administrador'];
+    if (typeof rol !== 'string' || !ROLES.includes(rol)) throw new BadRequestException('Rol no válido.');
+    const esAdmin = quien.rol === 'administrador';
+    if (!esAdmin && (rol === 'rrhh' || rol === 'administrador')) throw new BadRequestException('Solo el administrador asigna los roles de RR. HH. o Administrador.');
+    const { recordset } = await (await this.bd.consulta())
+      .input('dni', sql.VarChar(15), dni)
+      .input('rol', sql.VarChar(20), rol)
+      .input('esAdmin', sql.Bit, esAdmin ? 1 : 0)
+      .input('usuario', sql.VarChar(80), quien.id.slice(0, 80))
+      .query<{ ok: number }>(`
+        SET XACT_ABORT ON; BEGIN TRANSACTION;
+        IF NOT EXISTS (SELECT 1 FROM gd.vw_TrabajadoresActivos WHERE Dni = @dni) BEGIN ROLLBACK; SELECT 0 AS ok; RETURN; END
+        DECLARE @logon varchar(80) = (SELECT TOP 1 UserLogon FROM gd.Usuario WITH (UPDLOCK, HOLDLOCK) WHERE Dni = @dni ORDER BY Activo DESC);
+        IF @logon IS NOT NULL AND @esAdmin = 0
+           AND EXISTS (SELECT 1 FROM gd.Usuario WHERE UserLogon = @logon AND CodigoRol IN ('rrhh', 'administrador'))
+        BEGIN ROLLBACK; SELECT -2 AS ok; RETURN; END
+        IF @logon IS NULL
+          INSERT INTO gd.Usuario (UserLogon, Dni, Correo, CodigoRol, PuedeVerTodo, CreadoPor)
+          SELECT 'DNI-' + @dni, @dni, NULLIF(LTRIM(RTRIM(t.Correo)), N''), @rol,
+                 CASE WHEN @rol IN ('rrhh', 'administrador') THEN 1 ELSE 0 END, @usuario
+          FROM gd.Trabajador t WHERE t.Dni = @dni;
+        ELSE
+          UPDATE gd.Usuario SET CodigoRol = @rol, Activo = 1,
+                 PuedeVerTodo = CASE WHEN @rol IN ('rrhh', 'administrador') THEN 1 ELSE 0 END,
+                 ModificadoPor = @usuario, FechaModificacion = SYSDATETIME()
+          WHERE UserLogon = @logon;
+        COMMIT; SELECT 1 AS ok;`);
+    const ok = recordset[0]?.ok;
+    if (ok === 0) throw new NotFoundException('Trabajador activo no encontrado.');
+    if (ok === -2) throw new BadRequestException('Solo el administrador cambia el rol de RR. HH. o de un administrador.');
     this.tiempo.emitir('trabajadores', dni);
   }
 

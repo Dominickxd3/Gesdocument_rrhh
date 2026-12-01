@@ -12,7 +12,7 @@ export class ServicioTiempoReal {
  emitir(tipo:TipoCambio,dni?:string,sede?:string|null,aviso?:AvisoColaborador){this.cambios.next({tipo,dni:dni?dni.trim():undefined,sede,aviso});}
  eventos(u:UsuarioSesionApi):Observable<MessageEvent>{
   const userDni=(u.dni||'').trim();
-  const cambios=this.cambios.pipe(filter(e=>esGestor(u)||(!e.dni && e.tipo==='boletas')||(!!userDni&&!!e.dni&&userDni===e.dni)||(e.tipo==='papeletas'&&u.rol==='seguridad'&&!!u.sede&&e.sede===u.sede)),map(e=>({data:{tipo:e.tipo,...(e.aviso&&!!userDni&&e.dni===userDni?{aviso:e.aviso}:{})}})));
+  const cambios=this.cambios.pipe(filter(e=>esGestor(u)||(!e.dni && e.tipo==='boletas')||(!!userDni&&!!e.dni&&userDni===e.dni)||(e.tipo==='papeletas'&&u.rol==='seguridad'&&(!u.sede||!e.sede||e.sede===u.sede))),map(e=>({data:{tipo:e.tipo,...(e.aviso&&!!userDni&&e.dni===userDni?{aviso:e.aviso}:{})}})));
   return merge(cambios,interval(20000).pipe(map(()=>({data:{latido:true}})))).pipe(startWith({data:{tipo:'reconectar'}}));
  }
 }

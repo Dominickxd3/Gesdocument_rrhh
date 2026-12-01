@@ -16,6 +16,15 @@ import '@/compartido/estilos/listados';
 import { almacenTrabajadores, cargarTrabajadores, editarTrabajador, sincronizarConErp, tieneContratoRegistrado, useTrabajadores } from '../aplicacion/almacenTrabajadores';
 import { JEFES } from '../infraestructura/datosTrabajadores';
 import { MODALIDAD_CORTA, nombreLegible, type Trabajador } from '../dominio/trabajador';
+import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
+
+/** Roles que se asignan desde la ficha (el de la plataforma, no el cargo). */
+const ROLES_ASIGNABLES: { valor: NonNullable<Trabajador['rol']>; etiqueta: string }[] = [
+  { valor: 'trabajador', etiqueta: 'Colaborador' },
+  { valor: 'seguridad', etiqueta: 'Seguridad (control de salidas)' },
+  { valor: 'rrhh', etiqueta: 'Recursos Humanos' },
+  { valor: 'administrador', etiqueta: 'Administrador' },
+];
 
 /** Trabajadores (RF01, RF02, RF03): lista sincronizada con el ERP, ficha y edición de contacto y jefatura. */
 export function PaginaTrabajadores() {
@@ -148,6 +157,7 @@ export function PaginaTrabajadores() {
         trabajador={trabajadores.find((t) => t.dni === editarDni) ?? null}
         alCerrar={() => setEditarDni(null)}
         jefes={jefes}
+        sedes={[...new Set(trabajadores.map((t) => t.sede).filter(Boolean))]}
         alGuardar={async (dni, cambios) => {
           try {
             await editarTrabajador(dni, cambios);
@@ -182,6 +192,7 @@ function VentanaFicha({ trabajador: t, alCerrar, alEditar }: { trabajador: Traba
             <div><dt>Área</dt><dd>{t.area}</dd></div>
             <div><dt>Cargo</dt><dd>{t.cargo}</dd></div>
             <div><dt>Sede</dt><dd>{t.sede || <PorCompletar />}</dd></div>
+            <div><dt>Rol en la plataforma</dt><dd>{ROLES_ASIGNABLES.find((r) => r.valor === (t.rol ?? 'trabajador'))?.etiqueta}</dd></div>
             <div><dt>Teléfono</dt><dd>{t.telefono || <PorCompletar />}</dd></div>
             <div className="ancho-completo"><dt>Correo</dt><dd>{t.correo || <PorCompletar />}</dd></div>
             <div className="ancho-completo"><dt>Jefe inmediato</dt><dd>{t.jefe || <PorCompletar />}</dd></div>
@@ -233,19 +244,23 @@ function VentanaEditar({
   jefes,
   alCerrar,
   alGuardar,
+  sedes,
 }: {
   trabajador: Trabajador | null;
   jefes: string[];
   alCerrar: () => void;
-  alGuardar: (dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe' | 'domicilio'>) => Promise<void>;
+  alGuardar: (dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe' | 'domicilio' | 'sede'> & { rol?: Trabajador['rol'] }) => Promise<void>;
+  /** Sedes ya usadas, para elegir sin errores de escritura. */
+  sedes: string[];
 }) {
   const [guardando, setGuardando] = useState(false);
-  const [datos, setDatos] = useState({ correo: '', telefono: '', jefe: '', domicilio: '' });
+  const esAdmin = useUsuarioActual().rol === 'administrador';
+  const [datos, setDatos] = useState({ correo: '', telefono: '', jefe: '', domicilio: '', sede: '', rol: 'trabajador' as NonNullable<Trabajador['rol']> });
   const [actual, setActual] = useState<string | null>(null);
   if (t && actual !== t.dni) {
     setActual(t.dni);
     // Un domicilio mal armado por la primera sincronización (empieza con coma: sin calle) se muestra vacío para completarlo.
-    setDatos({ correo: t.correo, telefono: t.telefono, jefe: t.jefe, domicilio: t.domicilio?.trim().startsWith(',') ? '' : t.domicilio ?? '' });
+    setDatos({ correo: t.correo, telefono: t.telefono, jefe: t.jefe, domicilio: t.domicilio?.trim().startsWith(',') ? '' : t.domicilio ?? '', sede: t.sede ?? '', rol: t.rol ?? 'trabajador' });
   }
 
   return (
@@ -310,6 +325,31 @@ function VentanaEditar({
             showClear
           />
           <small className="pp-campo__ayuda">Si cambia, el anterior queda en el historial de jefaturas.</small>
+        </label>
+        <label className="pp-campo">
+          <span className="pp-campo__etiqueta">Sede</span>
+          <Dropdown
+            value={datos.sede || null}
+            options={[...new Set([...sedes, datos.sede].filter(Boolean))].sort()}
+            onChange={(e) => setDatos({ ...datos, sede: e.value ?? '' })}
+            editable
+            showClear
+            placeholder="Elegir o escribir la sede"
+          />
+          <small className="pp-campo__ayuda">Seguridad controla las salidas de su sede; sin sede ve las de todas.</small>
+        </label>
+        <label className="pp-campo">
+          <span className="pp-campo__etiqueta">Rol en la plataforma</span>
+          <Dropdown
+            value={datos.rol}
+            options={ROLES_ASIGNABLES.filter((r) => esAdmin || r.valor === 'trabajador' || r.valor === 'seguridad' || r.valor === datos.rol)}
+            optionLabel="etiqueta"
+            optionValue="valor"
+            optionDisabled={(r: { valor: string }) => !esAdmin && (r.valor === 'rrhh' || r.valor === 'administrador')}
+            onChange={(e) => setDatos({ ...datos, rol: e.value })}
+            disabled={!esAdmin && (datos.rol === 'rrhh' || datos.rol === 'administrador')}
+          />
+          <small className="pp-campo__ayuda">Seguridad ve «Control de salidas». Los roles de RR. HH. y Administrador solo los asigna el administrador.</small>
         </label>
       </div>
     </Dialog>

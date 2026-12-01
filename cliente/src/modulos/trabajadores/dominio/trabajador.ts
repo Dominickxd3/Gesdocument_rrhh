@@ -9,6 +9,8 @@ export interface Trabajador {
   correo: string;
   telefono: string;
   sede: string;
+  /** Rol en la plataforma (Colaborador, Seguridad, RR. HH., Administrador). */
+  rol?: import('@/compartido/sesion/tipos').Rol;
   fechaIngreso: string;
   /** Jefe inmediato (RF02); los cambios quedan en `historialJefes`. */
   jefe: string;

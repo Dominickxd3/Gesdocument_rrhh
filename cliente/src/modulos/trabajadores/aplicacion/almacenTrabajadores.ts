@@ -56,6 +56,7 @@ interface TrabajadorApi {
   jefeDni: string;
   historialJefes: { jefe: string; desde: string }[];
   domicilio: string;
+  rol?: string;
   contrato?: Omit<Trabajador['contrato'], 'remuneracion'> & { remuneracion: number | null };
 }
 
@@ -83,6 +84,7 @@ const aTrabajador = (t: TrabajadorApi): Trabajador => ({
   jefeDni: t.jefeDni,
   historialJefes: t.historialJefes,
   domicilio: t.domicilio,
+  rol: (t.rol as Trabajador['rol']) ?? 'trabajador',
   // Sin remuneración: la ficha muestra "contrato sin registrar" (ver tieneContratoRegistrado).
   contrato: t.contrato ? { ...t.contrato, remuneracion: t.contrato.remuneracion ?? 0 } : { modalidad: 'incremento_actividad', fecha: '', cargo: t.cargo, remuneracion: 0, clausulaRemuneracion: 'sexta' },
 });
@@ -131,14 +133,19 @@ if (typeof window !== 'undefined') window.addEventListener(AVISO_SESION,()=>{
 /* --------------------------------------------------------------------- acciones ---- */
 
 /** Edita los datos de contacto y el jefe inmediato; si cambia el jefe, queda en el historial (RF02). */
-export async function editarTrabajador(dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe' | 'domicilio'>): Promise<void> {
+export async function editarTrabajador(dni: string, cambios: Pick<Trabajador, 'correo' | 'telefono' | 'jefe' | 'domicilio' | 'sede'> & { rol?: Trabajador['rol'] }): Promise<void> {
   const { origen, lista } = almacenTrabajadores.leer();
   if (origen === 'erp') {
     const jefeDni = cambios.jefe ? lista.find((t) => t.nombre === cambios.jefe)?.dni ?? '' : '';
     await pedir(`/trabajadores/${encodeURIComponent(dni)}/contacto`, {
       method: 'PATCH',
-      body: JSON.stringify({ correo: cambios.correo, telefono: cambios.telefono, jefeDni, domicilio: cambios.domicilio }),
+      body: JSON.stringify({ correo: cambios.correo, telefono: cambios.telefono, jefeDni, domicilio: cambios.domicilio, sede: cambios.sede }),
     });
+    // Rol en la plataforma (solo si cambió): p. ej. Seguridad para ver el control de salidas.
+    const actual = lista.find((t) => t.dni === dni);
+    if (cambios.rol && cambios.rol !== (actual?.rol ?? 'trabajador')) {
+      await pedir(`/trabajadores/${encodeURIComponent(dni)}/rol`, { method: 'PATCH', body: JSON.stringify({ rol: cambios.rol }) });
+    }
     await cargarTrabajadores();
     return;
   }
