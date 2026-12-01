@@ -24,6 +24,7 @@ interface PapeletaApi {
   vacaciones: { desde: string; hasta: string } | null;
   estado: EstadoPapeleta;
   historial: EventoHistorial[];
+  jefe?: string;
   firmaColaborador?: { imagen: string; fecha: string };
   controlSalida?: { hora: string; usuario: string; registrado: string; nota?: string };
 }
@@ -47,6 +48,7 @@ const aPapeleta = (p: PapeletaApi): Papeleta => {
     tiempo: p.tiempo,
     estado: p.estado,
     historial: p.historial,
+    jefe: p.jefe,
     firmaColaborador: p.firmaColaborador,
     controlSalida: p.controlSalida,
   };

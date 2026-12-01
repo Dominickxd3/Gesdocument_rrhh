@@ -122,8 +122,13 @@ export class ServicioPapeletas {
   private aApi(f: FilaPapeleta): PapeletaApi {
     const historial: EventoPapeleta[] = [];
     // Quien registró la papeleta es el jefe inmediato (V°B° Jefe Inmediato); quien aprobó, RR. HH. (V°B° Gestión Humana).
-    const jefe = f.CreadoPor || f.AprobadoPorJefe || 'Jefe inmediato';
     const rrhh = f.AprobadoPorRRHHNombre || f.AprobadoPorRRHH || 'RR. HH.';
+    const registro = (f.CreadoPor || f.AprobadoPorJefe || '').trim();
+    const asignado = (f.JefeAsignado || '').trim();
+    // V°B° Jefe Inmediato: el jefe asignado en la ficha; si no tiene, RR. HH. (quien la registró o aprobó).
+    // Las históricas conservan a quien la firmó en su momento.
+    const jefeInmediato = f.SoloConsulta ? registro || asignado || rrhh : asignado || registro || rrhh;
+    const jefe = registro || rrhh;
     if (f.FechaEmision) historial.push({ accion: 'creada', usuario: jefe, fecha: fechaHora(f.FechaEmision) });
     const origen = estadoDeOrigen(f);
     if (origen === 'aprobada')
@@ -158,6 +163,7 @@ export class ServicioPapeletas {
       vacaciones,
       estado: estadoEfectivo(f),
       historial,
+      jefe: jefeInmediato,
       firmaColaborador: f.FirmaColaboradorPng
         ? { imagen: firmaADataUrl(f.FirmaColaboradorPng), fecha: fechaHora(f.FechaFirmaColaborador) }
         : undefined,

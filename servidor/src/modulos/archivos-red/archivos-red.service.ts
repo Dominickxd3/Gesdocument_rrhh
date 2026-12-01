@@ -507,6 +507,8 @@ export class ServicioArchivosRed {
   async papeleta(id: number, usuario = 'sistema', contenidoExterno?: Buffer) {
     const { recordset } = await (await this.bd.consulta()).input('id', sql.Int, id).query(`
       SELECT p.*, g.FirmaColaboradorPng, g.FechaFirmaColaborador AS FechaFirmaColab,
+             (SELECT j.ApellidoPaterno + ISNULL(N' ' + j.ApellidoMaterno, N'') + N', ' + j.Nombres
+                FROM gd.Trabajador tj JOIN gd.Trabajador j ON j.Dni = tj.JefeDni WHERE tj.Dni = p.Dni) AS JefeAsignado,
              t.ApellidoPaterno, t.ApellidoMaterno, t.Nombres
       FROM gd.vw_PapeletasPermiso p
       LEFT JOIN gd.PapeletaGestion g ON g.IdPP = p.IdPP
@@ -517,7 +519,11 @@ export class ServicioArchivosRed {
     if (!p) return;
 
     // REGLA: SOLO GUARDAR LA PAPELETA DEL PDF FIRMADO POR LOS 3
-    const tieneJefe = !!(p.CreadoPor || p.AprobadoPorJefe);
+    // V°B° Jefe Inmediato: el asignado en la ficha; si no tiene, quien la registró (RR. HH.). Históricas: quien la firmó.
+    const jefeInmediato = p.SoloConsulta
+      ? p.CreadoPor || p.AprobadoPorJefe || p.JefeAsignado
+      : p.JefeAsignado || p.CreadoPor || p.AprobadoPorJefe;
+    const tieneJefe = !!jefeInmediato;
     const tieneRRHH =
       ['aprobada', 'APROBADO_RRHH', 'APROBADA'].includes(p.EstadoPlataforma || p.EstadoOrigen) ||
       !!(p.ResueltoPor || p.AprobadoPorRRHHNombre || p.AprobadoPorRRHH);
@@ -564,7 +570,7 @@ export class ServicioArchivosRed {
             { width: 235 },
           );
           d.fontSize(9).text(
-            `V°B° Jefe inmediato: ${p.CreadoPor ?? p.AprobadoPorJefe ?? ''}\nV°B° Gestión Humana: ${p.ResueltoPor ?? p.AprobadoPorRRHHNombre ?? ''}`,
+            `V°B° Jefe inmediato: ${jefeInmediato ?? ''}\nV°B° Gestión Humana: ${p.ResueltoPor ?? p.AprobadoPorRRHHNombre ?? ''}`,
             42,
             y + 156,
           );

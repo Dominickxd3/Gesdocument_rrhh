@@ -71,6 +71,8 @@ export interface Papeleta {
   tiempo?: string | null;
   estado: EstadoPapeleta;
   historial: EventoHistorial[];
+  /** V°B° Jefe Inmediato: el jefe asignado en la ficha; si no tiene, RR. HH. */
+  jefe?: string;
   /** Registro de Seguridad en la puerta (CUS18); solo en papeletas aprobadas. */
   controlSalida?: ControlSalida;
   /** Firma del colaborador en su papeleta aprobada (la dibuja él mismo). */

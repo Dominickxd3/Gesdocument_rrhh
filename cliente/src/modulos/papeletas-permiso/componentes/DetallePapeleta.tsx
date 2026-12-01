@@ -32,8 +32,8 @@ export const aprobacionDe = (p: Papeleta) => [...p.historial].reverse().find((h)
 export function DetallePapeleta({ papeleta, copia, refHoja, children, controlFirma, bajoLaHoja }: Propiedades) {
   const aprobacion = aprobacionDe(papeleta);
   const ficha = buscarTrabajador(papeleta.trabajador.dni);
-  // El jefe inmediato es quien registró la papeleta; la ficha lo confirma si existe.
-  const jefe = ficha?.jefe ?? papeleta.historial.find((h) => h.accion === 'creada')?.usuario;
+  // El jefe asignado en la ficha (lo resuelve el servidor); si no tiene, RR. HH.
+  const jefe = papeleta.jefe ?? ficha?.jefe ?? papeleta.historial.find((h) => h.accion === 'creada')?.usuario;
 
   const colaborador = [
     { etiqueta: 'DNI', valor: papeleta.trabajador.dni },

@@ -4,7 +4,9 @@ import { ServicioBaseDatos } from '../../base-datos/base-datos.service';
 import type { DecisionPapeleta, NuevaPapeleta, FilaPapeleta, FiltroPapeletas, RepositorioPapeletas } from '../dominio/papeleta';
 
 const COLUMNAS = `
-  v.IdPP, (SELECT t.Sede FROM gd.Trabajador t WHERE t.Dni=v.Dni) AS Sede, v.SoloConsulta, v.Numero, v.FechaEmision, v.FechaPermiso, v.Dni, v.Trabajador, v.Cargo, v.Area, v.Motivo, v.Considerar,
+  v.IdPP, (SELECT t.Sede FROM gd.Trabajador t WHERE t.Dni=v.Dni) AS Sede,
+  (SELECT j.ApellidoPaterno + ISNULL(N' ' + j.ApellidoMaterno, N'') + N', ' + j.Nombres
+     FROM gd.Trabajador t JOIN gd.Trabajador j ON j.Dni = t.JefeDni WHERE t.Dni = v.Dni) AS JefeAsignado, v.SoloConsulta, v.Numero, v.FechaEmision, v.FechaPermiso, v.Dni, v.Trabajador, v.Cargo, v.Area, v.Motivo, v.Considerar,
   v.TipoPermiso, v.HoraSalida, v.HoraRetorno, v.Tiempo, v.Observaciones, v.VacacionesDesde, v.VacacionesHasta,
   v.EstadoOrigen, v.ActivoOrigen, v.AprobadoPorJefe, v.FechaAprobacionJefe, v.AprobadoPorRRHH, v.FechaAprobacionRRHH,
   v.RazonRechazoOrigen, v.EstadoPlataforma, v.ResueltoPor, v.FechaResolucion, v.RazonRechazoPlataforma,

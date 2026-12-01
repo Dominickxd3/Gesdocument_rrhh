@@ -34,6 +34,8 @@ export interface PapeletaApi {
   vacaciones: { desde: string; hasta: string } | null;
   estado: EstadoPapeleta;
   historial: EventoPapeleta[];
+  /** V°B° Jefe Inmediato: el jefe asignado en la ficha; si no tiene, RR. HH. (históricas: quien la firmó). */
+  jefe: string;
   firmaColaborador?: { imagen: string; fecha: string };
   controlSalida?: { hora: string; usuario: string; registrado: string; nota?: string };
 }
@@ -68,6 +70,8 @@ export interface FilaPapeleta {
   RazonRechazoOrigen: string | null;
   /** Quien registró la papeleta (jefe inmediato); viene de la vista desde el script 08. */
   CreadoPor?: string | null;
+  /** Jefe inmediato asignado en la ficha del trabajador (gd.Trabajador.JefeDni). */
+  JefeAsignado?: string | null;
   /** Nombre completo de quien aprobó en RR. HH. (AprobadoPorRRHH guarda su usuario); desde el script 08. */
   AprobadoPorRRHHNombre?: string | null;
   EstadoPlataforma: DecisionPapeleta;
