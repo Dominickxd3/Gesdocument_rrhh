@@ -8,6 +8,7 @@ import PDFDocument = require('pdfkit');
 import { ServicioBaseDatos } from '../base-datos/base-datos.service';
 import type { UsuarioSesionApi } from '../sesion/dominio/sesion';
 import { esGestor } from '../sesion/seguridad/acceso';
+import { normalizarDetalles } from '../boletas/infraestructura/detalle-boleta';
 export type CategoriaRed = 'documentos' | 'boletas' | 'papeletas' | 'incidencias' | 'descansos';
 
 const CARPETAS: Record<CategoriaRed, string> = {
@@ -472,6 +473,7 @@ export class ServicioArchivosRed {
 
     let pdf = contenidoExterno;
     if (!pdf) {
+      await normalizarDetalles(this.bd, [b]);
       const detalle = JSON.parse(b.DetalleJson || '{}');
       pdf = await this.pdf((d) => {
         d.font('Helvetica-Bold').fontSize(16).text('GRUPO PECUARIO S.A.C.').fontSize(12).text('BOLETA DE PAGO · ' + b.Periodo).moveDown();
@@ -488,7 +490,7 @@ export class ServicioArchivosRed {
           d.moveDown().font('Helvetica-Bold').text(titulo).font('Helvetica');
           for (const c of detalle[campo] ?? []) {
             const monto = Number(c.monto) || 0;
-            d.text(`${c.concepto ?? ''}    S/ ${monto.toFixed(2)}`);
+            d.text(`${c.concepto ?? ''}    ${c.movim ?? ''}    S/ ${monto.toFixed(2)}`);
             if (campo === 'ingresos') ingresos += monto;
             if (['descuentos', 'aportesTrabajador'].includes(campo)) descuentos += monto;
           }

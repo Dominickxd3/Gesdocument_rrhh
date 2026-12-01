@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import * as sql from 'mssql';
 import { ServicioBaseDatos } from '../../base-datos/base-datos.service';
 import type { FilaBoleta, FiltroBoletas, FirmasBoleta, RepositorioBoletas } from '../dominio/boleta';
+import { movimientoPlanilla, normalizarDetalles } from './detalle-boleta';
 
 /**
  * Boletas en SQL Server. Lee las vistas gd.vw_BoletasRRHH y gd.vw_BoletaDetalleRRHH
@@ -29,10 +30,10 @@ export class RepositorioBoletasSql implements RepositorioBoletas {
     for(const t of sets[0]) {
       const ds=lineas.get(t.IdPeriodoERP+':'+t.Dni)??[];
       const conceptos=(seccion:string)=>ds.filter(d=>String(d.Seccion).startsWith(seccion)).map(d=>({
-        concepto:String(d.Concepto??'').trim(),monto:seccion==='01' ? Number(d.Ingresos??0) : seccion==='04' ? Number(d.Neto??0) : Number(d.Descuentos??0),movim:d.CodigoConcepto,
+        concepto:String(d.Concepto??'').trim(),monto:seccion==='01' ? Number(d.Ingresos??0) : seccion==='04' ? Number(d.Neto??0) : Number(d.Descuentos??0),movim:movimientoPlanilla(d.Horas,d.DetalleHoras),
       }));
       const fecha=(d:Date|null)=>d?d.toISOString().slice(0,10):'';
-      const detalle={fIngreso:fecha(t.FechaIngreso),fCese:fecha(t.FechaCese),tipoTrabajador:t.TipoTrabajador,regimenPensionario:t.RegimenPensionario,
+      const detalle={fIngreso:fecha(t.FechaIngreso),fCese:fecha(t.FechaCese)==='2099-12-31'?'':fecha(t.FechaCese),tipoTrabajador:t.TipoTrabajador,regimenPensionario:t.RegimenPensionario,
         cuspp:t.Cuspp,diasLab:t.DiasLaborados,diasNL:t.DiasFalta,diasSub:t.DiasDescansoMedico,totHoras:t.HorasLaboradas,
         horasExtra:t.HorasSobretiempo,sdoBasico:t.SueldoBasico,centroCostos:t.CentroCosto,ocupacion:t.Cargo,
         periodoPlanilla:t.AnoMes+'/'+t.Correlativo,ingresos:conceptos('01'),descuentos:conceptos('02'),aportesTrabajador:conceptos('03'),aportes:conceptos('04')};
@@ -86,6 +87,7 @@ export class RepositorioBoletasSql implements RepositorioBoletas {
         WHERE (@dni IS NULL OR (b.Dni = @dni AND (b.FechaEnvio IS NOT NULL OR b.EstadoOrigen='FIRMADA')))
           AND (@periodo IS NULL OR b.Periodo = @periodo)
         ORDER BY b.Anio DESC, b.Mes DESC, b.ApellidoPaterno, b.ApellidoMaterno, b.Nombres;`);
+    await normalizarDetalles(this.bd, recordset);
     return recordset;
   }
 
