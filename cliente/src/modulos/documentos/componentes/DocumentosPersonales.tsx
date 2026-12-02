@@ -310,7 +310,7 @@ function VentanaPedir({ dni, usuario, pedido, alCerrar }: { dni: string; usuario
           </small>
         )}
         <label htmlFor="pedido-nota">Indicaciones (opcional)</label>
-        <InputTextarea id="pedido-nota" value={nota} onChange={(e) => setNota(e.target.value)} rows={3} autoResize placeholder="Ej.: con una antigüedad no mayor a 3 meses" />
+        <InputTextarea maxLength={500} id="pedido-nota" value={nota} onChange={(e) => setNota(e.target.value)} rows={3} autoResize placeholder="Ej.: con una antigüedad no mayor a 3 meses" />
       </div>
     </Dialog>
   );

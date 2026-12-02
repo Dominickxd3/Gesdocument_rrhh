@@ -10,6 +10,7 @@ import { actualizarContacto, registrarMiDomicilio, useTrabajadores } from '@/mod
 import { DEPARTAMENTOS_PERU, armarDomicilio, faltaEnDomicilio, tieneDomicilio, type PartesDomicilio } from '@/modulos/trabajadores/dominio/trabajador';
 import { Dropdown } from 'primereact/dropdown';
 import { InputTextarea } from 'primereact/inputtextarea';
+import { TECLAS_DOMICILIO, TECLAS_LETRAS, TECLAS_TELEFONO } from '@/compartido/formato/textos';
 import { nombreLegible } from '@/modulos/trabajadores/dominio/trabajador';
 import './miCuenta.css';
 
@@ -147,15 +148,15 @@ export function PaginaMiCuenta() {
                 </label>
                 <label className="tarjeta-mi-cuenta__campo">
                   <span>Provincia</span>
-                  <InputText value={partes.provincia} onChange={(e) => cambiarParte({ provincia: e.target.value })} placeholder="Ej.: Lima" />
+                  <InputText maxLength={60} keyfilter={TECLAS_LETRAS} value={partes.provincia} onChange={(e) => cambiarParte({ provincia: e.target.value })} placeholder="Ej.: Lima" />
                 </label>
                 <label className="tarjeta-mi-cuenta__campo">
                   <span>Distrito</span>
-                  <InputText value={partes.distrito} onChange={(e) => cambiarParte({ distrito: e.target.value })} placeholder="Ej.: Los Olivos" />
+                  <InputText maxLength={60} keyfilter={TECLAS_LETRAS} value={partes.distrito} onChange={(e) => cambiarParte({ distrito: e.target.value })} placeholder="Ej.: Los Olivos" />
                 </label>
                 <label className="tarjeta-mi-cuenta__campo">
                   <span>Dirección</span>
-                  <InputTextarea
+                  <InputTextarea maxLength={200} keyfilter={TECLAS_DOMICILIO}
                     value={partes.direccion}
                     onChange={(e) => cambiarParte({ direccion: e.target.value })}
                     rows={2}
@@ -190,7 +191,7 @@ export function PaginaMiCuenta() {
             >
               <label className="tarjeta-mi-cuenta__campo">
                 <span>Correo personal</span>
-                <InputText
+                <InputText maxLength={150}
                   type="email"
                   inputMode="email"
                   autoComplete="email"
@@ -202,7 +203,7 @@ export function PaginaMiCuenta() {
               </label>
               <label className="tarjeta-mi-cuenta__campo">
                 <span>Teléfono celular</span>
-                <InputText
+                <InputText maxLength={15} keyfilter={TECLAS_TELEFONO}
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"

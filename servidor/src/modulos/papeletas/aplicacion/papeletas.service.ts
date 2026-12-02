@@ -31,13 +31,13 @@ export class ServicioPapeletas {
 
   async crear(cuerpo: Record<string, unknown>, usuario: string): Promise<PapeletaApi> {
     const fechaPermiso=validarFecha(cuerpo.fecha,'Fecha del permiso');
-    const motivo=textoOpcional(cuerpo.motivo,120);
+    const motivo=textoOpcional(cuerpo.motivo,120,'El motivo');
     if(!fechaPermiso || !motivo) throw new BadRequestException('Indica fecha y motivo del permiso.');
     const salida=validarHora(cuerpo.salida);
     const retorno=cuerpo.retorno===null ? null : validarHora(cuerpo.retorno);
     if(retorno && retorno<=salida) throw new BadRequestException('El retorno debe ser posterior a la salida.');
     const id=await this.repositorio.crear({dni:validarDocumento(cuerpo.dni),fecha:fechaPermiso,salida,retorno,motivo,
-      observaciones:textoOpcional(cuerpo.observaciones,300)??'',consideracion:textoOpcional(cuerpo.consideracion,100)??'',usuario});
+      observaciones:textoOpcional(cuerpo.observaciones,300,'Las observaciones')??'',consideracion:textoOpcional(cuerpo.consideracion,100,'La consideración')??'',usuario});
     return this.publicar((await this.repositorio.obtener(id))!);
   }
 
@@ -64,7 +64,7 @@ export class ServicioPapeletas {
 
   async resolver(idPP: number, decision: unknown, razon: unknown, usuario: string): Promise<PapeletaApi> {
     if (!DECISIONES.includes(decision as DecisionPapeleta)) throw new BadRequestException('Decisión no válida.');
-    const motivo = textoOpcional(razon, 500);
+    const motivo = textoOpcional(razon, 500, 'El motivo');
     if (decision === 'rechazada' && !motivo) throw new BadRequestException('Indica el motivo del rechazo.');
     const fila = await this.repositorio.obtener(idPP);
     if (!fila) throw new NotFoundException('Papeleta no encontrada.');
@@ -98,7 +98,7 @@ export class ServicioPapeletas {
     const fila = await this.existente(idPP);
     if (estadoEfectivo(fila) !== 'aprobada') throw new ConflictException('Solo se registra la salida de papeletas aprobadas.');
     if (fila.SalidaHora) throw new ConflictException('La salida de esta papeleta ya fue registrada.');
-    await this.repositorio.guardarSalida(idPP, fila.Dni ?? '', validarHora(horaSalida), usuario, textoOpcional(nota, 200));
+    await this.repositorio.guardarSalida(idPP, fila.Dni ?? '', validarHora(horaSalida), usuario, textoOpcional(nota, 200, 'La nota'));
     return this.publicar((await this.repositorio.obtener(idPP))!);
   }
 

@@ -51,7 +51,7 @@ export function VentanaAnularFirma({ boleta, enviando, alCerrar, alConfirmar }: 
         <p className="tr-nota">¿El error es de montos? Corrígelo primero en el ERP y pulsa «Actualizar».</p>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">¿Qué error tenía? *</span>
-          <InputTextarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} autoResize placeholder="Ej.: faltaba la bonificación de noviembre" />
+          <InputTextarea maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} autoResize placeholder="Ej.: faltaba la bonificación de noviembre" />
           <small className="pp-campo__ayuda">El colaborador recibe un aviso con este motivo.</small>
         </label>
       </div>

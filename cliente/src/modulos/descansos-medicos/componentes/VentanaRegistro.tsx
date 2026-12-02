@@ -212,13 +212,13 @@ export function VentanaRegistro({ visible, modo, trabajadorFijo, alCerrar, alGua
           {error('fin') && <small className="pp-campo__error">{error('fin')}</small>}
           <label className="pp-campo">
             <span className="pp-campo__etiqueta">Centro médico</span>
-            <InputText value={datos.centroMedico} onChange={(e) => cambiar({ centroMedico: e.target.value })} placeholder="Ej.: EsSalud – Policlínico Chosica" />
+            <InputText maxLength={200} value={datos.centroMedico} onChange={(e) => cambiar({ centroMedico: e.target.value })} placeholder="Ej.: EsSalud – Policlínico Chosica" />
           </label>
           <label className="pp-campo">
             <span className="pp-campo__etiqueta">
               Diagnóstico (opcional) <span className="dm-confidencial"><i className="pi pi-lock" aria-hidden="true" /> Solo lo ve RR. HH.</span>
             </span>
-            <InputText value={datos.diagnostico} onChange={(e) => cambiar({ diagnostico: e.target.value })} />
+            <InputText maxLength={500} value={datos.diagnostico} onChange={(e) => cambiar({ diagnostico: e.target.value })} />
           </label>
         </section>
 

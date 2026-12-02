@@ -63,7 +63,7 @@ export function CamposContrato({ valor, alCambiar }: { valor: FormularioContrato
 
       <label className="pp-campo">
         <span className="pp-campo__etiqueta">Cargo *</span>
-        <InputText
+        <InputText maxLength={150}
           value={valor.cargo}
           onChange={(e) => {
             const cargo = e.target.value.toUpperCase();
@@ -132,16 +132,16 @@ export function CamposContrato({ valor, alCambiar }: { valor: FormularioContrato
 
       <label className="pp-campo">
         <span className="pp-campo__etiqueta">Horario 1 *</span>
-        <InputText value={valor.horario1} onChange={(e) => cambiar({ horario1: e.target.value })} />
+        <InputText maxLength={150} value={valor.horario1} onChange={(e) => cambiar({ horario1: e.target.value })} />
       </label>
       <label className="pp-campo">
         <span className="pp-campo__etiqueta">Horario 2</span>
-        <InputText value={valor.horario2} onChange={(e) => cambiar({ horario2: e.target.value })} placeholder="Opcional" />
+        <InputText maxLength={150} value={valor.horario2} onChange={(e) => cambiar({ horario2: e.target.value })} placeholder="Opcional" />
       </label>
 
       <label className="pp-campo">
         <span className="pp-campo__etiqueta">Funciones del cargo (una por línea)</span>
-        <InputTextarea value={valor.funciones} onChange={(e) => cambiar({ funciones: e.target.value })} rows={6} />
+        <InputTextarea maxLength={3000} value={valor.funciones} onChange={(e) => cambiar({ funciones: e.target.value })} rows={6} />
         <small className="pp-campo__ayuda">Se insertan en la cláusula quinta, entre las obligaciones comunes a todos los cargos.</small>
       </label>
     </section>

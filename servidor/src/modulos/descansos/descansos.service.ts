@@ -3,6 +3,7 @@ import { esGestor } from '../sesion/seguridad/acceso';
 import type { UsuarioSesionApi } from '../sesion/dominio/sesion';
 import { ServicioTiempoReal } from '../tiempo-real/tiempo-real.module';
 import { ahoraPeru, fechaRequerida, textoRequerido, type Registro, type RepositorioRegistros } from '../registros/registros';
+import { recortarTexto, textoLimitado } from '../base-datos/formato';
 
 /** Caso de descanso médico tal como lo usa la aplicación (sin id ni número, que salen de la base). */
 export interface DatosDescanso {
@@ -60,15 +61,15 @@ export class ServicioDescansos {
     const datos: DatosDescanso = {
       trabajador: {
         dni,
-        nombre: String(c.trabajador.nombre ?? '').slice(0, 150),
-        cargo: String(c.trabajador.cargo ?? '').slice(0, 150),
-        area: String(c.trabajador.area ?? '').slice(0, 150),
+        nombre: recortarTexto(c.trabajador.nombre, 150),
+        cargo: recortarTexto(c.trabajador.cargo, 150),
+        area: recortarTexto(c.trabajador.area, 150),
       },
       tipo: c.tipo,
       inicio,
       fin,
-      centroMedico: String(c.centroMedico ?? '').slice(0, 200),
-      diagnostico: String(c.diagnostico ?? '').slice(0, 500),
+      centroMedico: textoLimitado(c.centroMedico, 200, 'El centro médico', false),
+      diagnostico: textoLimitado(c.diagnostico, 500, 'El diagnóstico'),
       sustentos: this.sustentos(c.sustentos),
       archivosSustento: this.archivos(c.sustentos, c.archivosSustento),
       verificado: false,
@@ -132,7 +133,7 @@ export class ServicioDescansos {
   private sustentos(valor: unknown): Record<string, string> {
     const limpio: Record<string, string> = {};
     for (const [tipo, nombre] of Object.entries((valor as Record<string, unknown>) ?? {})) {
-      if (/^[a-z_]{3,30}$/.test(tipo) && typeof nombre === 'string' && nombre.trim()) limpio[tipo] = nombre.trim().slice(0, 260);
+      if (/^[a-z_]{3,30}$/.test(tipo) && typeof nombre === 'string' && nombre.trim()) limpio[tipo] = recortarTexto(nombre, 260);
     }
     return limpio;
   }

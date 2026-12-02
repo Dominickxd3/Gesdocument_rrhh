@@ -2,11 +2,13 @@ import { ServicioArchivosRed } from '../archivos-red/archivos-red.service';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as sql from 'mssql';
 import { ServicioBaseDatos } from '../base-datos/base-datos.service';
+import { recortarTexto, textoLimitado } from '../base-datos/formato';
 import { dniPermitido, esGestor } from '../sesion/seguridad/acceso';
 import type { UsuarioSesionApi } from '../sesion/dominio/sesion';
 import { ServicioTiempoReal } from '../tiempo-real/tiempo-real.module';
 type Datos=Record<string,any>;
-const texto=(v:unknown,n:number)=>typeof v==='string'?v.trim().slice(0,n):'';
+// Texto escrito por la persona: limpio y, si pasa del máximo, se avisa.
+const texto=(v:unknown,n:number)=>textoLimitado(v,n);
 @Injectable()
 export class ServicioPersonales {
  constructor(private readonly bd:ServicioBaseDatos,private readonly tiempo:ServicioTiempoReal,private readonly red:ServicioArchivosRed){}
@@ -32,7 +34,7 @@ export class ServicioPersonales {
  }
  async subir(c:Datos,u:UsuarioSesionApi){
   const dni=texto(c.dni,15);if(!u.dni||u.dni!==dni)throw new ForbiddenException('Solo puedes subir tus propios documentos personales.');
-  const nombre=texto(c.nombre,255).split(/[\\/]/).pop()??'';
+  const nombre=recortarTexto(c.nombre,255).split(/[\\/]/).pop()??'';
   const contenido=typeof c.contenido==='string'?c.contenido:'';
   const m=/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(contenido);
   if(!m||contenido.length>7200000)throw new BadRequestException('Adjunta una imagen o PDF de hasta 5 MB.');

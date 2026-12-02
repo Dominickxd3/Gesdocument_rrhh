@@ -1,3 +1,4 @@
+import { DOMICILIO, SOLO_LETRAS } from '@/compartido/formato/textos';
 /** Ficha del trabajador (RF01 consultar y vincular trabajadores, RF02 gestionar jefaturas). */
 export interface Trabajador {
   dni: string;
@@ -91,12 +92,12 @@ export interface PartesDomicilio {
   departamento: string;
 }
 
-/** Faltantes de un domicilio por partes (vacío = completo). */
+/** Faltantes de un domicilio por partes (vacío = completo). Una parte con caracteres no permitidos cuenta como faltante. */
 export const faltaEnDomicilio = (p: PartesDomicilio): string[] =>
   [
-    p.direccion.trim().length < 5 && 'la dirección',
-    !p.distrito.trim() && 'el distrito',
-    !p.provincia.trim() && 'la provincia',
+    (p.direccion.trim().length < 5 || !DOMICILIO.test(p.direccion.trim())) && 'la dirección',
+    (!p.distrito.trim() || !SOLO_LETRAS.test(p.distrito.trim())) && 'el distrito',
+    (!p.provincia.trim() || !SOLO_LETRAS.test(p.provincia.trim())) && 'la provincia',
     !p.departamento.trim() && 'el departamento',
   ].filter((x): x is string => !!x);
 

@@ -2,7 +2,7 @@ import { ServicioArchivosRed, enSegundoPlano } from '../../archivos-red/archivos
 import { ColaArchivosRed } from '../../archivos-red/cola-archivos-red.service';
 import { ServicioTiempoReal } from '../../tiempo-real/tiempo-real.module';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { fechaHora, firmaADataUrl, firmaDesdeDataUrl } from '../../base-datos/formato';
+import { fechaHora, firmaADataUrl, firmaDesdeDataUrl, textoLimitado } from '../../base-datos/formato';
 import { REPOSITORIO_BOLETAS, estaFirmada, type BoletaApi, type FilaBoleta, type PeriodoApi, type RepositorioBoletas } from '../dominio/boleta';
 
 const PERIODO = /^\d{6}$/;
@@ -49,7 +49,7 @@ export class ServicioBoletas {
 
   /** RR. HH.: la boleta tenía un error. Anula la firma (queda en el historial), la deja pendiente y la reenvía. */
   async anularFirma(id: number, motivo: unknown, usuario: string): Promise<{ fecha: string }> {
-    const texto = typeof motivo === 'string' ? motivo.trim().slice(0, 500) : '';
+    const texto = textoLimitado(motivo, 500, 'El motivo');
     if (texto.length < 5) throw new BadRequestException('Indica el motivo de la anulación.');
     const b = await this.repositorio.anularFirma(id, texto, usuario);
     if (!b) throw new ConflictException('La boleta no está firmada.');

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { esGestor } from '../sesion/seguridad/acceso';
 import type { UsuarioSesionApi } from '../sesion/dominio/sesion';
 import { ServicioTiempoReal } from '../tiempo-real/tiempo-real.module';
-import { firmaDesdeDataUrl } from '../base-datos/formato';
+import { firmaDesdeDataUrl, recortarTexto } from '../base-datos/formato';
 import { ahoraPeru, fechaRequerida, textoRequerido, type Registro, type RepositorioRegistros } from '../registros/registros';
 
 type EstadoIncidencia = 'registrada' | 'en_investigacion' | 'cerrada' | 'memo_emitido' | 'memo_firmado';
@@ -50,12 +50,12 @@ export class ServicioIncidencias {
     const descripcion = textoRequerido(c.descripcion, 'qué pasó', 2000);
     const datos: DatosIncidencia = {
       dni,
-      trabajador: String(c.trabajador ?? '').slice(0, 150),
+      trabajador: recortarTexto(c.trabajador, 150),
       fecha: fechaRequerida(c.fecha, 'fecha de la incidencia'),
       asunto: textoRequerido(c.asunto, 'el asunto', 200),
       descripcion,
       reportadoPor: u.nombre,
-      evidencias: Array.isArray(c.evidencias) ? c.evidencias.filter((e: unknown) => typeof e === 'string').map((e: string) => e.slice(0, 260)).slice(0, 20) : [],
+      evidencias: Array.isArray(c.evidencias) ? c.evidencias.filter((e: unknown) => typeof e === 'string').map((e: string) => recortarTexto(e, 260)).slice(0, 20) : [],
       estado: 'registrada',
       memorandum: null,
       actuaciones: [{ tipo: 'registro', usuario: u.nombre, fecha: ahoraPeru(), texto: descripcion }],
@@ -94,7 +94,7 @@ export class ServicioIncidencias {
       } else if (c.accion === 'emitir') {
         const plazo = Number(c.plazo);
         if (!Number.isInteger(plazo) || plazo < 1 || plazo > 30) throw new BadRequestException('Plazo de descargos no válido.');
-        d.memorandum = { modelo: String(c.modelo ?? '').slice(0, 40), texto: textoRequerido(c.texto, 'los hechos', 8000), plazo, emitido: fecha };
+        d.memorandum = { modelo: recortarTexto(c.modelo, 40), texto: textoRequerido(c.texto, 'los hechos', 8000), plazo, emitido: fecha };
         d.actuaciones.push({ tipo: 'memo', usuario: u.nombre, fecha, texto: textoRequerido(c.asunto, 'el asunto', 200) });
         d.estado = 'memo_emitido';
         aviso = { titulo: 'Tienes un memorándum por firmar', detalle: 'Revísalo y firma la recepción.' };

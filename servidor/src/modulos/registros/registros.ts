@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import * as sql from 'mssql';
 import type { ServicioBaseDatos } from '../base-datos/base-datos.service';
+import { textoLimitado } from '../base-datos/formato';
 
 /**
  * Casos guardados como un documento JSON por fila (descansos médicos, incidencias), con Dni y Estado
@@ -87,9 +88,9 @@ export class RepositorioRegistrosSql<T> implements RepositorioRegistros<T> {
   }
 }
 
-/** Texto obligatorio recortado (motivos, explicaciones). */
+/** Texto obligatorio, limpio y con largo máximo (motivos, explicaciones). */
 export function textoRequerido(valor: unknown, campo: string, max = 1000): string {
-  const t = typeof valor === 'string' ? valor.trim().slice(0, max) : '';
+  const t = textoLimitado(valor, max);
   if (t.length < 3) throw new BadRequestException(`Indica ${campo}.`);
   return t;
 }

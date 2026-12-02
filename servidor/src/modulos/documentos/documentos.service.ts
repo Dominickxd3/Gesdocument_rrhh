@@ -6,13 +6,14 @@ import { randomUUID } from 'node:crypto';
 import * as sql from 'mssql';
 import { Subject } from 'rxjs';
 import { ServicioBaseDatos } from '../base-datos/base-datos.service';
-import { firmaDesdeDataUrl } from '../base-datos/formato';
+import { firmaDesdeDataUrl, recortarTexto, textoLimitado } from '../base-datos/formato';
 import { esGestor } from '../sesion/seguridad/acceso';
 import type { UsuarioSesionApi } from '../sesion/dominio/sesion';
 
 type Datos = Record<string, any>;
 const TIPOS = ['contrato','adenda','constancia','reglamento','domicilio','induccion','confidencialidad','etica','celulares','vestimenta','antecedentes','croquis'];
-const texto = (v: unknown, maximo: number) => typeof v === 'string' ? v.trim().slice(0,maximo) : '';
+// Texto escrito por la persona: limpio y, si pasa del máximo, se avisa.
+const texto = (v: unknown, maximo: number) => textoLimitado(v, maximo);
 
 @Injectable()
 export class ServicioDocumentos {
@@ -41,7 +42,7 @@ export class ServicioDocumentos {
   }
   private adjunto(origen:Datos) {
     if(origen?.tipo!=='archivo')return null;
-    const nombre=texto(origen.nombre,260).split(/[\\/]/).pop()??'';
+    const nombre=recortarTexto(origen.nombre,260).split(/[\\/]/).pop()??'';
     const contenido=typeof origen.contenido==='string'?origen.contenido:'';
     const match=/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(contenido);
     if(!nombre || !match || contenido.length>7200000)throw new BadRequestException('Adjunta un archivo de hasta 5 MB.');

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import * as sql from 'mssql';
 import { ServicioBaseDatos } from '../../base-datos/base-datos.service';
 import { ServicioTiempoReal } from '../../tiempo-real/tiempo-real.module';
+import { DOMICILIO, TEXTO_SIMPLE, limpiarTexto, validarCaracteres } from '../../base-datos/formato';
 
 /** Ficha que recibe la aplicación (mismos nombres que el tipo Trabajador del cliente). */
 export interface TrabajadorApi {
@@ -136,17 +137,22 @@ export class ServicioTrabajadores {
    * Un cambio de jefe queda en gd.TrabajadorJefe (RF02). Lo no enviado no se cambia.
    */
   async actualizarContacto(dni: string, cambios: CambiosContacto, usuario: string): Promise<void> {
-    const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : null); // lo que no es texto no se cambia
+    // Lo que no es texto no se cambia. Se quitan invisibles y espacios de más (de copiar y pegar).
+    const texto = (v: unknown) => (typeof v === 'string' ? limpiarTexto(v, false) : null);
     const correo = texto(cambios.correo);
     const telefono = texto(cambios.telefono);
     const jefeDni = texto(cambios.jefeDni);
     const domicilio = texto(cambios.domicilio);
     const sede = texto(cambios.sede);
-    if (sede && sede.length > 100) throw new BadRequestException('Sede no válida.');
+    if (sede && sede.length > 100) throw new BadRequestException('La sede admite hasta 100 caracteres.');
+    if (sede) validarCaracteres(sede, TEXTO_SIMPLE, 'Sede no válida: usa solo letras, números, espacios y . , ( ) / -');
     if (domicilio && (domicilio.length < 8 || domicilio.length > 300 || domicilio.startsWith(','))) {
-      throw new BadRequestException('Domicilio no válido: escribe la calle, el número y el distrito.');
+      throw new BadRequestException('Domicilio no válido: escribe la calle, el número y el distrito (hasta 300 caracteres).');
     }
-    if (correo && !CORREO.test(correo)) throw new BadRequestException('Correo no válido.');
+    if (domicilio) {
+      validarCaracteres(domicilio, DOMICILIO, 'El domicilio tiene caracteres no permitidos (como @, <, >, $ o %). Usa letras, números y . , # ° - / ( )');
+    }
+    if (correo && (correo.length > 150 || !CORREO.test(correo))) throw new BadRequestException('Correo no válido.');
     if (telefono && !TELEFONO.test(telefono)) throw new BadRequestException('Teléfono no válido.');
     if (jefeDni && (!DOCUMENTO.test(jefeDni) || jefeDni === dni)) throw new BadRequestException('Jefe no válido.');
 

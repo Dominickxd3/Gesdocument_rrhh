@@ -347,7 +347,7 @@ export function VentanaRegistroIncidencia({
         <div className="inc-asunto-fecha">
           <label className="pp-campo">
             <span className="pp-campo__etiqueta">Asunto *</span>
-            <InputText value={asunto} onChange={(e) => setAsunto(e.target.value)} placeholder="Ej.: Tardanzas reiteradas" />
+            <InputText maxLength={200} value={asunto} onChange={(e) => setAsunto(e.target.value)} placeholder="Ej.: Tardanzas reiteradas" />
           </label>
           <label className="pp-campo">
             <span className="pp-campo__etiqueta">Fecha *</span>
@@ -356,7 +356,7 @@ export function VentanaRegistroIncidencia({
         </div>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">¿Qué ocurrió? *</span>
-          <InputTextarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={3} autoResize />
+          <InputTextarea maxLength={2000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={3} autoResize />
         </label>
         <div className="pp-campo">
           <span className="pp-campo__etiqueta">Evidencias</span>
@@ -430,7 +430,7 @@ export function VentanaEmitirMemorandum({
         </label>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Hechos que se imputan</span>
-          <InputTextarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={9} autoResize />
+          <InputTextarea maxLength={8000} value={texto} onChange={(e) => setTexto(e.target.value)} rows={9} autoResize />
           <small className="pp-campo__ayuda">Revisa y ajusta el texto antes de emitir. El trabajador lo verá en "Mis memorándums" para firmar la recepción.</small>
         </label>
       </div>

@@ -97,7 +97,7 @@ export function VentanaCorregirDocumento({ documento: d, accion, alCerrar, alCor
           </p>
           <label className="pp-campo">
             <span className="pp-campo__etiqueta">¿Por qué lo anulas? *</span>
-            <InputTextarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} autoResize placeholder="Ej.: el sueldo del contrato está mal consignado" />
+            <InputTextarea maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} autoResize placeholder="Ej.: el sueldo del contrato está mal consignado" />
             <small className="pp-campo__ayuda">Queda en el historial y el trabajador recibe un aviso con este motivo.</small>
           </label>
         </div>
@@ -137,7 +137,7 @@ export function VentanaCorregirDocumento({ documento: d, accion, alCerrar, alCor
               </p>
               <label className="pp-campo">
                 <span className="pp-campo__etiqueta">¿Por qué lo retiras? *</span>
-                <InputTextarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} autoResize placeholder="Ej.: se envió al trabajador equivocado" />
+                <InputTextarea maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} autoResize placeholder="Ej.: se envió al trabajador equivocado" />
                 <small className="pp-campo__ayuda">Queda en el historial del documento.</small>
               </label>
             </>
@@ -186,7 +186,7 @@ export function VentanaCorregirDocumento({ documento: d, accion, alCerrar, alCor
 
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">¿Qué se corrige? *</span>
-          <InputTextarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} autoResize placeholder="Ej.: la remuneración era S/ 1,500.00" />
+          <InputTextarea maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} autoResize placeholder="Ej.: la remuneración era S/ 1,500.00" />
           <small className="pp-campo__ayuda">{borrador ? 'Queda en el historial.' : 'El trabajador verá este motivo y queda en el historial.'}</small>
         </label>
 

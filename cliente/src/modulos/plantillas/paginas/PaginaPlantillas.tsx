@@ -236,7 +236,7 @@ function VentanaNuevaPlantilla({ visible, alCerrar, alGuardar }: { visible: bool
       <div className="pp-formulario">
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Nombre *</span>
-          <InputText value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej.: Contrato a plazo indeterminado" />
+          <InputText maxLength={120} value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej.: Contrato a plazo indeterminado" />
         </label>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Tipo</span>

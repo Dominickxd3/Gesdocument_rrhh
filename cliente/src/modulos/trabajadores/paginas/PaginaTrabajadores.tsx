@@ -17,6 +17,7 @@ import { almacenTrabajadores, cargarTrabajadores, editarTrabajador, sincronizarC
 import { JEFES } from '../infraestructura/datosTrabajadores';
 import { MODALIDAD_CORTA, nombreLegible, type Trabajador } from '../dominio/trabajador';
 import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
+import { TECLAS_DOMICILIO, TECLAS_TELEFONO } from '@/compartido/formato/textos';
 
 /** Roles que se asignan desde la ficha (el de la plataforma, no el cargo). */
 const ROLES_ASIGNABLES: { valor: NonNullable<Trabajador['rol']>; etiqueta: string }[] = [
@@ -297,15 +298,15 @@ function VentanaEditar({
         <p className="tr-nota">Nombre, DNI, área y cargo vienen del ERP y se actualizan al sincronizar. El domicilio se mantiene aquí.</p>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Correo</span>
-          <InputText value={datos.correo} onChange={(e) => setDatos({ ...datos, correo: e.target.value })} />
+          <InputText maxLength={150} value={datos.correo} onChange={(e) => setDatos({ ...datos, correo: e.target.value })} />
         </label>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Teléfono</span>
-          <InputText value={datos.telefono} onChange={(e) => setDatos({ ...datos, telefono: e.target.value })} />
+          <InputText maxLength={20} keyfilter={TECLAS_TELEFONO} value={datos.telefono} onChange={(e) => setDatos({ ...datos, telefono: e.target.value })} />
         </label>
         <label className="pp-campo">
           <span className="pp-campo__etiqueta">Domicilio</span>
-          <InputTextarea
+          <InputTextarea maxLength={300} keyfilter={TECLAS_DOMICILIO}
             value={datos.domicilio}
             onChange={(e) => setDatos({ ...datos, domicilio: e.target.value })}
             rows={2}

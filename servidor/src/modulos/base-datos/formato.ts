@@ -29,11 +29,45 @@ export function validarDocumento(valor: unknown): string {
   return valor;
 }
 
-/** Texto libre opcional, recortado y con largo máximo. */
-export function textoOpcional(valor: unknown, maximo: number): string | null {
-  if (typeof valor !== 'string') return null;
-  const limpio = valor.trim();
-  return limpio ? limpio.slice(0, maximo) : null;
+/**
+ * Caracteres invisibles que llegan al copiar y pegar (de control, de ancho cero, marcas de dirección, BOM).
+ * No se ven en pantalla, pero rompen búsquedas, comparaciones y nombres de archivo.
+ */
+const INVISIBLES = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+
+/** Quita invisibles, unifica tildes (NFC), cambia tabulaciones y espacios raros por espacios y recorta. */
+export function limpiarTexto(valor: string, multilinea = true): string {
+  let t = valor.normalize('NFC').replace(/\r\n?/g, '\n').replace(INVISIBLES, '').replace(/[\t  -   　]/g, ' ');
+  t = multilinea ? t.replace(/ {2,}/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n') : t.replace(/\s+/g, ' ');
+  return t.trim();
+}
+
+/** Texto libre limpio. Si pasa del máximo se avisa (antes se cortaba sin decir nada). Lo que no es texto vale ''. */
+export function textoLimitado(valor: unknown, maximo: number, etiqueta = 'El texto', multilinea = true): string {
+  if (typeof valor !== 'string') return '';
+  const limpio = limpiarTexto(valor, multilinea);
+  if (limpio.length > maximo) {
+    throw new BadRequestException(`${etiqueta} admite hasta ${maximo} caracteres (tiene ${limpio.length}). Acórtalo e inténtalo de nuevo.`);
+  }
+  return limpio;
+}
+
+/** Texto libre opcional, limpio y con largo máximo. */
+export function textoOpcional(valor: unknown, maximo: number, etiqueta?: string): string | null {
+  return textoLimitado(valor, maximo, etiqueta) || null;
+}
+
+/** Nombres de personas y de lugares (provincia, distrito): letras, espacios, apóstrofo, punto y guion. */
+export const SOLO_LETRAS = /^[\p{L}\p{M}][\p{L}\p{M} '’.-]*$/u;
+/** Domicilio: letras, números y los signos de una dirección (N°, Mz., Lt., Dpto. 301-B, Av. «Los Pinos»…). Sin @, <, >, {, }, $, %… */
+export const DOMICILIO = /^[\p{L}\p{M}0-9 .,;:#°º'’"()/&-]+$/u;
+/** Sede o cargo: letras, números, espacios y . , ( ) / -. */
+export const TEXTO_SIMPLE = /^[\p{L}\p{M}0-9 .,()/'’-]+$/u;
+
+/** Comprueba un texto ya limpio contra una regla de caracteres. */
+export function validarCaracteres(valor: string, regla: RegExp, mensaje: string): string {
+  if (valor && !regla.test(valor)) throw new BadRequestException(mensaje);
+  return valor;
 }
 
 const PREFIJO_PNG = 'data:image/png;base64,';
@@ -56,3 +90,6 @@ export function firmaADataUrl(valor: Buffer | string | null | undefined): string
   if (!texto) return '';
   return texto.startsWith('data:') ? texto : PREFIJO_PNG + texto;
 }
+
+/** Para datos que no escribe la persona (nombres de archivo, copias del ERP): se limpian y se cortan sin avisar. */
+export const recortarTexto = (valor: unknown, maximo: number) => (typeof valor === 'string' ? limpiarTexto(valor, false).slice(0, maximo) : '');

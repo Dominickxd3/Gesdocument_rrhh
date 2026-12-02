@@ -263,7 +263,7 @@ export function VentanaNuevoDocumento({ visible, dniInicial, tipoInicial, alCerr
             <>
             <label className="pp-campo">
               <span className="pp-campo__etiqueta">Cargo nuevo *</span>
-              <InputText value={cargoNuevo} onChange={(e) => cambiarCargo(e.target.value)} placeholder="Ej.: AUXILIAR DE COBRANZAS" />
+              <InputText maxLength={150} value={cargoNuevo} onChange={(e) => cambiarCargo(e.target.value)} placeholder="Ej.: AUXILIAR DE COBRANZAS" />
             </label>
 
             <div className="pp-campo">
