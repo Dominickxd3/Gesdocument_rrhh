@@ -45,7 +45,7 @@ export function VentanaMiDescanso({ descanso: d, alCerrar, alEnviar }: Propiedad
 
   if (!d) return <Dialog visible={false} onHide={alCerrar} />;
 
-  const puedeSubir = d.estado === 'aviso' || d.estado === 'observado';
+  const puedeSubir = d.estado === 'aviso' || d.estado === 'observado' || d.estado === 'pendiente_revision';
   const sustentos = { ...d.sustentos, ...nuevos };
   const nota = ultimaObservacion(d);
   const resolucion = ultimaResolucion(d);

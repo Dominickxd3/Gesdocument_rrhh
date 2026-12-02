@@ -5,6 +5,7 @@ import { escucharActualizaciones } from '@/compartido/api/tiempoReal';
 import { leerSesion } from '@/compartido/sesion/almacenSesion';
 import { AVISO_SESION } from '@/compartido/sesion/eventosSesion';
 import { ahoraLocal } from '@/compartido/formato/fechas';
+import { leerArchivoParaServidor } from '@/compartido/componentes/BotonArchivo';
 import { avisarCambioContadores } from '@/compartido/navegacion/contadores';
 import { useSyncExternalStore } from 'react';
 import {
@@ -89,6 +90,12 @@ export const leerDescansos = () => descansos;
 
 const ahora = ahoraLocal;
 
+async function contenidosSustentos(nombres: Partial<Record<TipoSustento, string>>) {
+  const contenidos: Record<string, string> = {};
+  for (const [tipo, nombre] of Object.entries(nombres)) if (nombre) contenidos[tipo] = await leerArchivoParaServidor(nombre);
+  return contenidos;
+}
+
 async function actualizar(id:string,evento:Omit<EventoHistorial,'fecha'>,cambios:Partial<Descanso>){
  const actual=descansos.find(d=>d.id===id);if(!actual)throw new Error('Descanso no encontrado.');
  const siguiente={...actual,...cambios,historial:[...actual.historial,{...evento,fecha:ahora()}]};
@@ -103,9 +110,10 @@ async function actualizar(id:string,evento:Omit<EventoHistorial,'fecha'>,cambios
 export async function registrarAviso(datos: DatosAviso, usuario: string): Promise<number> {
   if (esReal()) {
     const completo = sustentosCompletos(datos);
+    const archivosSustento = await contenidosSustentos(datos.sustentos);
     const nuevo = await conAviso('No se pudo registrar el aviso', () => pedir<Descanso>('/descansos', {
       method: 'POST',
-      body: JSON.stringify({ ...datos, estado: completo ? 'pendiente_revision' : 'aviso', plazo: completo ? null : sumarDiasHabiles(HOY, PLAZO_PRESENTAR) }),
+      body: JSON.stringify({ ...datos, archivosSustento, estado: completo ? 'pendiente_revision' : 'aviso', plazo: completo ? null : sumarDiasHabiles(HOY, PLAZO_PRESENTAR) }),
     }));
     try{await archivarRegistro('descansos',nuevo,nuevo.trabajador.dni,Object.values(nuevo.sustentos));}catch(e){console.warn('No se pudo archivar descanso en la red:',e);}
     reemplazar(nuevo);
@@ -135,7 +143,8 @@ export async function registrarAviso(datos: DatosAviso, usuario: string): Promis
 /** CUS20/CUS22: el trabajador presenta o regulariza sus sustentos; vuelve a revisión. */
 export const presentarSustentos = async (d: Descanso, nuevos: Partial<Record<TipoSustento, string>>, usuario: string) => {
   if (esReal()) {
-    const a = await accionServidor(d, { accion: 'sustentos', sustentos: nuevos });
+    const archivosSustento = await contenidosSustentos(nuevos);
+    const a = await accionServidor(d, { accion: 'sustentos', sustentos: nuevos, archivosSustento });
     try{await archivarRegistro('descansos',a,a.trabajador.dni,Object.values(a.sustentos));}catch(e){console.warn('No se pudo archivar descanso en la red:',e);}
     return;
   }

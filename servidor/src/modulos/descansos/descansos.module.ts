@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Module, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Module, Param, ParseIntPipe, Patch, Post, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ServicioBaseDatos } from '../base-datos/base-datos.service';
 import { UsuarioActual } from '../sesion/seguridad/acceso';
 import type { UsuarioSesionApi } from '../sesion/dominio/sesion';
@@ -13,6 +14,13 @@ export class ControladorDescansos {
   @Get()
   listar(@UsuarioActual() u: UsuarioSesionApi) {
     return this.descansos.listar(u);
+  }
+
+  @Get(':numero/sustentos/:tipo')
+  async sustento(@Param('numero', ParseIntPipe) numero: number, @Param('tipo') tipo: string, @UsuarioActual() u: UsuarioSesionApi, @Res() res: Response) {
+    const archivo = await this.descansos.archivo(numero, tipo, u);
+    res.type(archivo.tipo).setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`);
+    res.send(archivo.contenido);
   }
 
   /** Aviso de ausencia. */

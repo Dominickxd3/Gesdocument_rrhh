@@ -19,6 +19,8 @@ export interface DatosDescanso {
   reconocido: { inicio: string; fin: string } | null;
   estado: EstadoDescanso;
   historial: { accion: string; usuario: string; fecha: string; nota?: string }[];
+  /** Contenido privado persistente; nunca se devuelve en las listas del modulo. */
+  archivosSustento?: Record<string, { nombre: string; tipo: string; contenido: string }>;
 }
 type EstadoDescanso = 'aviso' | 'pendiente_revision' | 'observado' | 'aprobado' | 'rechazado';
 
@@ -68,6 +70,7 @@ export class ServicioDescansos {
       centroMedico: String(c.centroMedico ?? '').slice(0, 200),
       diagnostico: String(c.diagnostico ?? '').slice(0, 500),
       sustentos: this.sustentos(c.sustentos),
+      archivosSustento: this.archivos(c.sustentos, c.archivosSustento),
       verificado: false,
       plazo: conSustentos ? null : c.plazo ? fechaRequerida(c.plazo, 'plazo') : null,
       reconocido: null,
@@ -93,9 +96,10 @@ export class ServicioDescansos {
     let aviso: { titulo: string; detalle?: string } | undefined;
 
     if (c.accion === 'sustentos') {
-      if (d.estado !== 'aviso' && d.estado !== 'observado') throw new ConflictException('Este descanso ya no espera documentos.');
+      if (!['aviso', 'observado', 'pendiente_revision'].includes(d.estado)) throw new ConflictException('Este descanso ya no espera documentos.');
       evento('sustento', d.estado === 'observado' ? 'Regularizó la documentación.' : undefined);
-      Object.assign(d, { sustentos: { ...d.sustentos, ...this.sustentos(c.sustentos) }, estado: 'pendiente_revision', plazo: null });
+      const archivos = this.archivos(c.sustentos, c.archivosSustento);
+      Object.assign(d, { sustentos: { ...d.sustentos, ...this.sustentos(c.sustentos) }, archivosSustento: { ...d.archivosSustento, ...archivos }, estado: 'pendiente_revision', plazo: null });
     } else {
       if (!esGestor(u)) throw new ForbiddenException('Solo RR. HH. o Administración puede revisar descansos médicos.');
       if (c.accion === 'verificar') {
@@ -133,8 +137,39 @@ export class ServicioDescansos {
     return limpio;
   }
 
+  private archivos(nombres: unknown, valor: unknown): NonNullable<DatosDescanso['archivosSustento']> {
+    const archivos: NonNullable<DatosDescanso['archivosSustento']> = {};
+    let total = 0;
+    const permitidos = ['certificado', 'citt', 'reporte_accidente', 'constancia'];
+    for (const [clave, nombre] of Object.entries(this.sustentos(nombres))) {
+      if (!permitidos.includes(clave)) throw new BadRequestException('Tipo de sustento no valido.');
+      const recibido = (valor as Record<string, unknown> | null)?.[clave];
+      const m = typeof recibido === 'string' && recibido.length <= 7200000 ? /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(recibido) : null;
+      if (!m) throw new BadRequestException(`Vuelve a seleccionar el archivo ${nombre} para cargar su contenido.`);
+      const b = Buffer.from(m[2], 'base64');
+      total += b.length;
+      if (!b.length || b.length > 5 * 1024 * 1024 || total > 15 * 1024 * 1024) throw new BadRequestException('Cada sustento admite hasta 5 MB y el conjunto hasta 15 MB.');
+      let tipo = '';
+      if (/\.pdf$/i.test(nombre) && b.subarray(0,5).toString() === '%PDF-') tipo = 'application/pdf';
+      if (/\.png$/i.test(nombre) && b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) tipo = 'image/png';
+      if (/\.jpe?g$/i.test(nombre) && b[0] === 255 && b[1] === 216) tipo = 'image/jpeg';
+      if (!tipo || m[1] !== tipo) throw new BadRequestException('Adjunta un PDF o una imagen PNG/JPEG valida.');
+      archivos[clave] = { nombre, tipo, contenido: b.toString('base64') };
+    }
+    return archivos;
+  }
+
+  async archivo(numero: number, tipo: string, u: UsuarioSesionApi) {
+    const r = await this.repositorio.obtener(numero);
+    if (!r || (!esGestor(u) && (!u.dni || r.dni !== u.dni))) throw new NotFoundException('Sustento no encontrado.');
+    const archivo = r.datos.archivosSustento?.[tipo];
+    if (!archivo || archivo.nombre !== r.datos.sustentos[tipo]) throw new NotFoundException('Este registro conserva el nombre, pero no el archivo. El colaborador debe volver a adjuntarlo.');
+    return { nombre: archivo.nombre, tipo: archivo.tipo, contenido: Buffer.from(archivo.contenido, 'base64') };
+  }
+
   private aApi(r: Registro<DatosDescanso>, u: UsuarioSesionApi) {
-    const datos = esGestor(u) ? r.datos : { ...r.datos, diagnostico: '' };
+    const { archivosSustento: _archivos, ...publicos } = r.datos;
+    const datos = esGestor(u) ? publicos : { ...publicos, diagnostico: '' };
     return { ...datos, id: `dm-${r.numero}`, numero: r.numero, revision: r.revision };
   }
 }

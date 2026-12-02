@@ -1,104 +1,61 @@
+import { useEffect, useState } from 'react';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
-import { etiquetaSustento, diasPeriodo, type Descanso, type TipoSustento } from '../dominio/descanso';
+import { etiquetaSustento, type Descanso, type TipoSustento } from '../dominio/descanso';
 import { archivoSubido } from '../aplicacion/almacenDescansos';
+import { leerSesion } from '@/compartido/sesion/almacenSesion';
 
-interface Propiedades {
-  descanso: Descanso | null;
-  tipo: TipoSustento | null;
-  /** RR. HH. ve el diagnóstico; el trabajador también ve su propio documento completo. */
-  alCerrar: () => void;
-}
+interface Propiedades { descanso: Descanso | null; tipo: TipoSustento | null; alCerrar: () => void; }
 
-const formatoFecha = new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const fecha = (iso: string) => formatoFecha.format(new Date(`${iso}T12:00:00`));
-
-/** Documento de ejemplo para los sustentos ficticios (no tienen archivo real). */
-function DocumentoEjemplo({ d, tipo }: { d: Descanso; tipo: TipoSustento }) {
-  const esCertificado = tipo === 'certificado' || tipo === 'citt';
-  const titulo =
-    tipo === 'citt' ? 'CERTIFICADO DE INCAPACIDAD TEMPORAL (CITT)'
-    : tipo === 'certificado' ? 'CERTIFICADO MÉDICO'
-    : tipo === 'reporte_accidente' ? 'INFORME DE ATENCIÓN POR ACCIDENTE'
-    : 'CONSTANCIA DE ATENCIÓN';
-  return (
-    <article className="dm-documento">
-      <span className="dm-documento__marca">Documento de ejemplo</span>
-      <header>
-        <strong>{d.centroMedico || 'Centro médico'}</strong>
-        <h3>{titulo}</h3>
-      </header>
-      <p>
-        Se certifica que el(la) paciente <strong>{d.trabajador.nombre}</strong>, identificado(a) con DNI{' '}
-        <strong>{d.trabajador.dni}</strong>, fue atendido(a) en este establecimiento
-        {esCertificado ? (
-          <>
-            {' '}y requiere descanso médico por <strong>{diasPeriodo(d.inicio, d.fin)} día(s)</strong>, del{' '}
-            <strong>{fecha(d.inicio)}</strong> al <strong>{fecha(d.fin)}</strong>.
-          </>
-        ) : (
-          <> el día <strong>{fecha(d.inicio)}</strong>.</>
-        )}
-      </p>
-      <p>
-        Diagnóstico: <strong>{d.diagnostico || '—'}</strong>
-      </p>
-      <footer>
-        <div className="dm-documento__firma">
-          <span />
-          Firma y sello del médico tratante
-          <small>CMP 000000</small>
-        </div>
-      </footer>
-    </article>
-  );
-}
-
-/** Ventana centrada para ver un sustento: el archivo subido o, en los datos ficticios, un ejemplo. */
+/** Los sustentos reales se consultan autenticados; nunca se sustituyen por ejemplos. */
 export function VentanaDocumento({ descanso: d, tipo, alCerrar }: Propiedades) {
   const nombre = d && tipo ? d.sustentos[tipo] : undefined;
-  const archivo = nombre ? archivoSubido(nombre) : undefined;
+  const token = leerSesion()?.token;
+  const clave = `${d?.numero}:${d?.revision}:${tipo}:${nombre}:${token ?? ''}`;
+  const [resultado, setResultado] = useState<{ clave: string; url?: string; tipo?: string; error?: string } | null>(null);
+  const archivo = resultado?.clave === clave ? resultado : null;
   const etiqueta = tipo ? etiquetaSustento(tipo) : 'Documento';
+  useEffect(() => {
+    if (!d || !tipo || !nombre) return;
+    const controlador = new AbortController();
+    let url: string | undefined;
+    if (!token) {
+      const local = archivoSubido(nombre);
+      setResultado(local ? { clave, url: local.url, tipo: local.tipo } : { clave, error: 'No hay un archivo disponible para este sustento.' });
+      return;
+    }
+    void (async () => {
+      try {
+        const r = await fetch(`/api/descansos/${d.numero}/sustentos/${encodeURIComponent(tipo)}`, {
+          headers: { Authorization: `Bearer ${token}` }, signal: controlador.signal,
+        });
+        if (!r.ok) {
+          const cuerpo = await r.json().catch(() => null);
+          throw new Error(typeof cuerpo?.message === 'string' ? cuerpo.message : 'No se pudo cargar el archivo del sustento.');
+        }
+        const blob = await r.blob();
+        if (controlador.signal.aborted || leerSesion()?.token !== token) return;
+        url = URL.createObjectURL(blob);
+        setResultado({ clave, url, tipo: blob.type });
+      } catch (e) {
+        if (!controlador.signal.aborted) setResultado({ clave, error: (e as Error).message });
+      }
+    })();
+    return () => { controlador.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [d?.numero, tipo, nombre, token, clave]);
 
   return (
-    <Dialog
-      visible={!!(d && tipo && nombre)}
-      onHide={alCerrar}
-      header={
-        <div className="pp-ventana__titulo">
-          <span>{etiqueta}</span>
-          <small>{nombre}</small>
-        </div>
-      }
-      className="pp-ventana dm-ventana-documento"
-      style={{ width: '820px' }}
-      breakpoints={{ '860px': '100vw' }}
-      draggable={false}
-      footer={
-        <div className="pp-ventana__pie">
-          {archivo && (
-            <Button
-              label="Abrir en otra pestaña"
-              icon="pi pi-external-link"
-              text
-              onClick={() => window.open(archivo.url, '_blank', 'noopener')}
-            />
-          )}
-          <span className="pp-espaciador" />
-          <Button label="Cerrar" className="pp-boton-principal" onClick={alCerrar} />
-        </div>
-      }
-    >
+    <Dialog visible={!!(d && tipo && nombre)} onHide={alCerrar}
+      header={<div className="pp-ventana__titulo"><span>{etiqueta}</span><small>{nombre}</small></div>}
+      className="pp-ventana dm-ventana-documento" style={{ width: '820px' }} breakpoints={{ '860px': '100vw' }} draggable={false}
+      footer={<div className="pp-ventana__pie">
+        {archivo?.url && <Button label="Abrir en otra pestaña" icon="pi pi-external-link" text onClick={() => window.open(archivo.url, '_blank', 'noopener')} />}
+        <span className="pp-espaciador" /><Button label="Cerrar" className="pp-boton-principal" onClick={alCerrar} />
+      </div>}>
       <div className="dm-visor">
-        {d && tipo && archivo ? (
-          archivo.tipo.startsWith('image/') ? (
-            <img src={archivo.url} alt={etiqueta} />
-          ) : (
-            <iframe src={archivo.url} title={etiqueta} />
-          )
-        ) : (
-          d && tipo && <DocumentoEjemplo d={d} tipo={tipo} />
-        )}
+        {archivo?.error ? <p role="alert">{archivo.error}</p> : archivo?.url ? (
+          archivo.tipo?.startsWith('image/') ? <img src={archivo.url} alt={etiqueta} /> : <iframe src={archivo.url} title={etiqueta} />
+        ) : <p role="status">Cargando archivo…</p>}
       </div>
     </Dialog>
   );
