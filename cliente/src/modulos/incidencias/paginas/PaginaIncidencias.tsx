@@ -27,7 +27,7 @@ import {
 } from '../aplicacion/almacenIncidencias';
 import { ESTADOS_INCIDENCIA, infoEstado, visibleParaTrabajador, type EstadoIncidencia, type Incidencia } from '../dominio/incidencia';
 import { VentanaEmitirMemorandum, VentanaIncidencia, VentanaRegistroIncidencia } from '../componentes/Ventanas';
-import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA } from '@/compartido/formato/textos';
+import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA, limpiarBusqueda } from '@/compartido/formato/textos';
 
 /** Misma ruta, distinta pantalla según el rol. */
 export function PaginaIncidencias() {
@@ -73,7 +73,7 @@ function IncidenciasRrhh() {
       <div className="pp-filtros__fila">
         <IconField iconPosition="left" className="pp-filtros__busqueda">
           <InputIcon className="pi pi-search" />
-          <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por N°, trabajador o asunto" aria-label="Buscar" />
+          <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA} value={busqueda} onChange={(e) => setBusqueda(limpiarBusqueda(e.target.value))} placeholder="Buscar por N°, trabajador o asunto" aria-label="Buscar" />
         </IconField>
         <Dropdown value={area} options={AREAS} onChange={(e) => setArea(e.value ?? null)} placeholder="Todas las áreas" filter showClear className="pp-filtros__area" />
         <Dropdown value={estado} options={ESTADOS_INCIDENCIA} optionLabel="etiqueta" optionValue="valor" onChange={(e) => setEstado(e.value ?? null)} placeholder="Todos los estados" showClear className="dm-filtro-estado" />

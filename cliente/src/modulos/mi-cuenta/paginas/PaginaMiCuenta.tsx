@@ -10,7 +10,7 @@ import { actualizarContacto, registrarMiDomicilio, useTrabajadores } from '@/mod
 import { DEPARTAMENTOS_PERU, armarDomicilio, faltaEnDomicilio, tieneDomicilio, type PartesDomicilio } from '@/modulos/trabajadores/dominio/trabajador';
 import { Dropdown } from 'primereact/dropdown';
 import { InputTextarea } from 'primereact/inputtextarea';
-import { TECLAS_DOMICILIO, TECLAS_LETRAS, TECLAS_TELEFONO } from '@/compartido/formato/textos';
+import { TECLAS_DOMICILIO, TECLAS_LETRAS, TECLAS_TELEFONO, filtrarCaracteres } from '@/compartido/formato/textos';
 import { nombreLegible } from '@/modulos/trabajadores/dominio/trabajador';
 import './miCuenta.css';
 
@@ -148,17 +148,17 @@ export function PaginaMiCuenta() {
                 </label>
                 <label className="tarjeta-mi-cuenta__campo">
                   <span>Provincia</span>
-                  <InputText maxLength={60} keyfilter={TECLAS_LETRAS} value={partes.provincia} onChange={(e) => cambiarParte({ provincia: e.target.value })} placeholder="Ej.: Lima" />
+                  <InputText maxLength={60} keyfilter={TECLAS_LETRAS} value={partes.provincia} onChange={(e) => cambiarParte({ provincia: filtrarCaracteres(e.target.value, TECLAS_LETRAS) })} placeholder="Ej.: Lima" />
                 </label>
                 <label className="tarjeta-mi-cuenta__campo">
                   <span>Distrito</span>
-                  <InputText maxLength={60} keyfilter={TECLAS_LETRAS} value={partes.distrito} onChange={(e) => cambiarParte({ distrito: e.target.value })} placeholder="Ej.: Los Olivos" />
+                  <InputText maxLength={60} keyfilter={TECLAS_LETRAS} value={partes.distrito} onChange={(e) => cambiarParte({ distrito: filtrarCaracteres(e.target.value, TECLAS_LETRAS) })} placeholder="Ej.: Los Olivos" />
                 </label>
                 <label className="tarjeta-mi-cuenta__campo">
                   <span>Dirección</span>
                   <InputTextarea maxLength={200} keyfilter={TECLAS_DOMICILIO}
                     value={partes.direccion}
-                    onChange={(e) => cambiarParte({ direccion: e.target.value })}
+                    onChange={(e) => cambiarParte({ direccion: filtrarCaracteres(e.target.value, TECLAS_DOMICILIO) })}
                     rows={2}
                     autoResize
                     placeholder="Ej.: Av. Las Palmeras 1234, Urb. El Trébol"
@@ -208,7 +208,7 @@ export function PaginaMiCuenta() {
                   inputMode="tel"
                   autoComplete="tel"
                   value={telefono}
-                  onChange={(e) => setTelefono(e.target.value)}
+                  onChange={(e) => setTelefono(filtrarCaracteres(e.target.value, TECLAS_TELEFONO))}
                   placeholder="987 654 321"
                   className={intentado && errores.telefono ? 'p-invalid' : ''}
                 />

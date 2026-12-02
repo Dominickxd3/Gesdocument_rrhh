@@ -14,7 +14,7 @@ import { etiquetaTipo } from '@/modulos/documentos/dominio/documento';
 import { useIncidencias } from '@/modulos/incidencias/aplicacion/almacenIncidencias';
 import { TEXTO_ACTUACION } from '@/modulos/incidencias/dominio/incidencia';
 import { useListaDescansos } from '@/modulos/descansos-medicos/aplicacion/almacenDescansos';
-import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA } from '@/compartido/formato/textos';
+import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA, limpiarBusqueda } from '@/compartido/formato/textos';
 
 /** Trazabilidad (RNF04): quién hizo qué, cuándo y sobre qué registro, en todos los módulos. */
 interface Evento {
@@ -95,7 +95,7 @@ export function PaginaReportes() {
       <div className="pp-filtros__fila">
         <IconField iconPosition="left" className="pp-filtros__busqueda">
           <InputIcon className="pi pi-search" />
-          <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por usuario, registro o acción" aria-label="Buscar" />
+          <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA} value={busqueda} onChange={(e) => setBusqueda(limpiarBusqueda(e.target.value))} placeholder="Buscar por usuario, registro o acción" aria-label="Buscar" />
         </IconField>
         <Dropdown value={modulo} options={MODULOS} onChange={(e) => setModulo(e.value ?? null)} placeholder="Todos los módulos" showClear className="pp-filtros__area" />
         <FiltroFechas valor={fechas} alCambiar={setFechas} />

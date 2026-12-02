@@ -16,3 +16,13 @@ export const TECLAS_TELEFONO = /[0-9+\s-]/;
 /** Buscadores (nombre o DNI, y el N° donde lo hay): letras, números, espacios y , . ' -. Sin @, <, >, %, etc. */
 export const TECLAS_BUSQUEDA = /[\p{L}\p{M}0-9 ,.'’-]/u;
 export const MAXIMO_BUSQUEDA = 60;
+
+/**
+ * Deja solo los caracteres permitidos. Se aplica en cada cambio del campo: el filtro de teclas (keyfilter)
+ * deja pasar lo escrito con AltGr (el @ del teclado en español es AltGr + Q), el autocompletado y el arrastre.
+ */
+export const filtrarCaracteres = (valor: string, permitidos: RegExp, maximo?: number) => {
+  const limpio = [...valor].filter((c) => permitidos.test(c)).join('');
+  return maximo ? limpio.slice(0, maximo) : limpio;
+};
+export const limpiarBusqueda = (valor: string) => filtrarCaracteres(valor, TECLAS_BUSQUEDA, MAXIMO_BUSQUEDA);
