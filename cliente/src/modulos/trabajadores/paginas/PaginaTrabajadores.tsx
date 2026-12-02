@@ -18,6 +18,7 @@ import { JEFES } from '../infraestructura/datosTrabajadores';
 import { MODALIDAD_CORTA, nombreLegible, type Trabajador } from '../dominio/trabajador';
 import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
 import { TECLAS_DOMICILIO, TECLAS_TELEFONO } from '@/compartido/formato/textos';
+import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA } from '@/compartido/formato/textos';
 
 /** Roles que se asignan desde la ficha (el de la plataforma, no el cargo). */
 const ROLES_ASIGNABLES: { valor: NonNullable<Trabajador['rol']>; etiqueta: string }[] = [
@@ -110,7 +111,7 @@ export function PaginaTrabajadores() {
       <div className="pp-filtros__fila">
         <IconField iconPosition="left" className="pp-filtros__busqueda">
           <InputIcon className="pi pi-search" />
-          <InputText value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre o DNI" aria-label="Buscar" />
+          <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre o DNI" aria-label="Buscar" />
         </IconField>
         <Dropdown value={area} options={areas} onChange={(e) => setArea(e.value ?? null)} placeholder="Todas las áreas" aria-label="Área" filter showClear className="pp-filtros__area" />
         <FiltroFechas valor={fechas} alCambiar={setFechas} etiqueta="Ingreso: desde – hasta" />

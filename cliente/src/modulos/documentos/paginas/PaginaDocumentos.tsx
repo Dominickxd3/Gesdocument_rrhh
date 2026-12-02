@@ -35,6 +35,7 @@ import { VentanaDocumento, tituloDocumento } from '../componentes/VentanaDocumen
 import { VentanaNuevoDocumento } from '../componentes/VentanaNuevoDocumento';
 import { ExpedienteTrabajador } from '../componentes/ExpedienteTrabajador';
 import '../componentes/expediente.css';
+import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA } from '@/compartido/formato/textos';
 
 /** Misma ruta, distinta pantalla según el rol. */
 export function PaginaDocumentos() {
@@ -170,7 +171,7 @@ function DocumentosRrhh() {
       <div className="pp-filtros__fila">
         <IconField iconPosition="left" className="pp-filtros__busqueda">
           <InputIcon className="pi pi-search" />
-          <InputText
+          <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA}
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder={vista === 'expedientes' ? 'Buscar por nombre o DNI' : 'Buscar por N°, nombre o DNI'}

@@ -5,6 +5,7 @@ import { Dropdown } from 'primereact/dropdown';
 import { Button } from 'primereact/button';
 import type { FiltroEstado, ResumenBoletas } from '../dominio/boleta';
 import type { FiltrosBoletas } from '../aplicacion/useBoletas';
+import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA } from '@/compartido/formato/textos';
 
 interface PropiedadesBarraFiltros {
   filtros: FiltrosBoletas;
@@ -55,7 +56,7 @@ export function BarraFiltros({
     <div className="barra-filtros">
       <IconField iconPosition="left" className="barra-filtros__busqueda">
         <InputIcon className="pi pi-search" />
-        <InputText
+        <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA}
           value={filtros.busqueda}
           onChange={(e) => alCambiar({ busqueda: e.target.value })}
           placeholder="Buscar por nombre o DNI"

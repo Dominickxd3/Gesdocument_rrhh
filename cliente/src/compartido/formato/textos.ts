@@ -12,3 +12,7 @@ export const DOMICILIO = /^[\p{L}\p{M}0-9 .,;:#°º'’"()/&-]+$/u;
 export const TECLAS_LETRAS = /[\p{L}\p{M} '’.-]/u;
 export const TECLAS_DOMICILIO = /[\p{L}\p{M}0-9 .,;:#°º'’"()/&-]/u;
 export const TECLAS_TELEFONO = /[0-9+\s-]/;
+
+/** Buscadores (nombre o DNI, y el N° donde lo hay): letras, números, espacios y , . ' -. Sin @, <, >, %, etc. */
+export const TECLAS_BUSQUEDA = /[\p{L}\p{M}0-9 ,.'’-]/u;
+export const MAXIMO_BUSQUEDA = 60;

@@ -6,6 +6,7 @@ import { Dropdown } from 'primereact/dropdown';
 import { InputSwitch } from 'primereact/inputswitch';
 import type { FiltroEstado } from '../dominio/papeleta';
 import type { FiltrosPapeletas } from '../aplicacion/usePapeletas';
+import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA } from '@/compartido/formato/textos';
 
 interface Propiedades {
   filtros: FiltrosPapeletas;
@@ -43,7 +44,7 @@ export function BarraFiltros({ filtros, areas, conteo, alCambiar }: Propiedades)
     <div className="pp-filtros__fila">
       <IconField iconPosition="left" className="pp-filtros__busqueda">
         <InputIcon className="pi pi-search" />
-        <InputText
+        <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA}
           value={filtros.busqueda}
           onChange={(e) => alCambiar({ busqueda: e.target.value })}
           placeholder="Buscar por N°, nombre, DNI o motivo"

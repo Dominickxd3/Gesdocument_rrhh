@@ -19,6 +19,7 @@ import { registrarSalida, usePapeletasCompartidas } from '@/modulos/papeletas-pe
 import { autorizacionDe, papeletasAutorizadas } from '../aplicacion/controlSalidas';
 import { VentanaRegistroSalida } from '../componentes/VentanaRegistroSalida';
 import './controlSalidas.css';
+import { MAXIMO_BUSQUEDA, TECLAS_BUSQUEDA } from '@/compartido/formato/textos';
 
 /** Seguridad (RF12, CUS17–CUS18): papeletas autorizadas por RR. HH. de su sede, y registro de salida. */
 export function PaginaControlSalidas() {
@@ -85,7 +86,7 @@ export function PaginaControlSalidas() {
       <div className="pp-filtros__fila">
         <IconField iconPosition="left" className="pp-filtros__busqueda">
           <InputIcon className="pi pi-search" />
-          <InputText value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por N°, nombre o DNI" aria-label="Buscar" />
+          <InputText keyfilter={TECLAS_BUSQUEDA} maxLength={MAXIMO_BUSQUEDA} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por N°, nombre o DNI" aria-label="Buscar" />
         </IconField>
         <Dropdown value={sede} options={sedes} onChange={(e) => setSede(e.value ?? null)} placeholder="Todas las sedes" showClear className="pp-filtros__area" aria-label="Sede" />
         <input
