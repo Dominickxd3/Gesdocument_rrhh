@@ -853,9 +853,6 @@
 /* Panel sin botones al pie (p. ej. documento pendiente de firma): aire abajo para que no parezca cortado. */
 .pp-panel .pp-panel__contenido:not(:has(> .pp-panel__pie)) { padding-bottom: 24px; }
 
-/* Confirmar «Anular» en el pie del detalle (sin otra ventana encima). */
-.pp-panel__pie--confirmar { display: flex; flex-direction: column; align-items: stretch; gap: 12px; background: var(--pp-rojo-fondo); }
-.pp-confirmar-anular { display: flex; gap: 10px; align-items: flex-start; margin: 0; color: var(--pp-gris-700); font-size: 0.92rem; line-height: 1.45; }
-.pp-confirmar-anular .pi { margin-top: 3px; color: var(--pp-rojo-solido); }
-.pp-confirmar-anular strong { color: #111827; }
-.pp-panel__pie--confirmar .pp-panel__decision { justify-content: flex-end; }
+/* Ventana «Anular papeleta»: mensaje con ícono (el detalle se oculta mientras se muestra). */
+.pp-anular__mensaje { display: flex; gap: 10px; align-items: flex-start; margin: 0; color: var(--pp-gris-700); line-height: 1.45; }
+.pp-anular__mensaje .pi { margin-top: 3px; color: var(--pp-rojo-solido); }

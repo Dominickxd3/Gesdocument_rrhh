@@ -15,6 +15,7 @@ import type { DatosPapeleta, Papeleta } from '../dominio/papeleta';
 import { BarraFiltros } from '../componentes/BarraFiltros';
 import { TablaPapeletas } from '../componentes/TablaPapeletas';
 import { PanelDetalle } from '../componentes/PanelDetalle';
+import { VentanaAnular } from '../componentes/VentanaAnular';
 import { VentanaFormulario } from '../componentes/VentanaFormulario';
 import { VentanaRechazo } from '../componentes/VentanaRechazo';
 import { VentanaImpresion } from '../componentes/VentanaImpresion';
@@ -78,11 +79,14 @@ function PapeletasRrhh() {
     );
   };
 
-  // La confirmación está en el pie del detalle; al anular, el detalle se cierra (la papeleta pasa a «Ver anuladas»).
+  // Anular: el detalle se oculta y queda solo la confirmación. Cancelar lo vuelve a mostrar;
+  // al anular, el detalle se cierra (la papeleta pasa a «Ver anuladas»).
+  const [aAnular, setAAnular] = useState<Papeleta | null>(null);
   const anular = (p: Papeleta) =>
     void ejecutar(
       () => pp.anular(p.id),
       () => {
+        setAAnular(null);
         setIdDetalle(null);
         avisar(`Papeleta N° ${numeroPapeleta(p.numero)} anulada`, 'Pasó a «Ver anuladas».', 'info');
       },
@@ -135,17 +139,19 @@ function PapeletasRrhh() {
       )}
 
       <PanelDetalle
-        papeleta={detalle}
+        papeleta={aAnular ? null : detalle}
         alCerrar={() => setIdDetalle(null)}
         alAprobar={(p) => aprobar([p])}
         alRechazar={(p) => setARechazar([p])}
         alEditar={reales ? undefined : (p) => setFormulario({ visible: true, papeleta: p })}
-        alAnular={anular}
+        alAnular={setAAnular}
         alRestaurar={(p) =>
           void ejecutar(() => pp.restaurar(p.id), () => avisar(`Papeleta N° ${numeroPapeleta(p.numero)} restaurada`, 'Volvió a su estado original.', 'info'))
         }
         alImprimir={setAImprimir}
       />
+
+      <VentanaAnular papeleta={aAnular} alCancelar={() => setAAnular(null)} alConfirmar={anular} />
 
       <VentanaFormulario
         visible={formulario.visible}
