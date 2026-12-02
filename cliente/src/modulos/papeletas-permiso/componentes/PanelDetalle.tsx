@@ -8,6 +8,8 @@ import {
   puedeEditar,
   puedeImprimir,
   puedeResolver,
+  puedeAnular,
+  puedeRestaurar,
   type EventoHistorial,
   type Papeleta,
   numeroPapeleta,
@@ -152,11 +154,12 @@ export function PanelDetalle(props: Propiedades) {
                 onClick={() => props.alImprimir(p)}
               />
               {puedeEditar(p) && props.alEditar && <Button label="Editar" icon="pi pi-pencil" text onClick={() => props.alEditar?.(p)} />}
-              {!p.soloConsulta && (p.estado === 'anulada' ? (
+              {puedeRestaurar(p) && (
                 <Button label="Restaurar" icon="pi pi-replay" text onClick={() => props.alRestaurar(p)} />
-              ) : (
+              )}
+              {puedeAnular(p) && (
                 <Button label="Anular" icon="pi pi-ban" text className="pp-boton-peligro" onClick={() => props.alAnular(p)} />
-              ))}
+              )}
             </div>
           </footer>
         </div>

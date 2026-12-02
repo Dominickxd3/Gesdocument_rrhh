@@ -82,7 +82,7 @@ function PapeletasRrhh() {
   const anular = (p: Papeleta) =>
     confirmDialog({
       header: `Anular papeleta N° ${numeroPapeleta(p.numero)}`,
-      message: 'Quedará como anulada y no contará en reportes. Podrás restaurarla después.',
+      message: 'Se quitará del listado vigente y pasará a «Ver anuladas». Su registro se conserva y podrás restaurarla después.',
       icon: 'pi pi-ban',
       acceptLabel: 'Sí, anular',
       rejectLabel: 'Cancelar',
@@ -126,7 +126,6 @@ function PapeletasRrhh() {
         alAbrir={(p) => setIdDetalle(p.id)}
         alAprobar={(p) => aprobar([p])}
         alRechazar={(p) => setARechazar([p])}
-        alAnular={anular}
         alLimpiarFiltros={pp.limpiarFiltros}
       />
 

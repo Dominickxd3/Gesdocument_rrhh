@@ -66,7 +66,14 @@ export class ServicioPapeletas {
     if (!DECISIONES.includes(decision as DecisionPapeleta)) throw new BadRequestException('Decisión no válida.');
     const motivo = textoOpcional(razon, 500);
     if (decision === 'rechazada' && !motivo) throw new BadRequestException('Indica el motivo del rechazo.');
-    const fila = await this.existente(idPP);
+    const fila = await this.repositorio.obtener(idPP);
+    if (!fila) throw new NotFoundException('Papeleta no encontrada.');
+    // Las historicas mantienen sus datos y firmas originales: solo se permite anular
+    // en la plataforma o deshacer esa anulacion local, nunca aprobarlas ni rechazarlas.
+    if (fila.SoloConsulta && decision !== 'anulada' && !(decision === null && fila.EstadoPlataforma === 'anulada')) {
+      throw new ConflictException('La papeleta historica solo permite anular o restaurar una anulacion de esta plataforma.');
+    }
+    if (decision === 'anulada' && estadoEfectivo(fila) === 'anulada') throw new ConflictException('La papeleta ya esta anulada.');
     await this.repositorio.guardarDecision(idPP, fila.Dni ?? '', decision as DecisionPapeleta, usuario, motivo);
     const numero = `N° ${String(fila.Numero ?? idPP).padStart(4, '0')}`;
     const aviso =
@@ -142,6 +149,7 @@ export class ServicioPapeletas {
     return {
       id: String(f.IdPP),
       soloConsulta: !!f.SoloConsulta,
+      anuladaEnPlataforma: f.EstadoPlataforma === 'anulada',
       numero: f.Numero ?? f.IdPP,
       fecha: fecha(f.FechaPermiso),
       trabajador: { dni: f.Dni ?? '', nombre: (f.Trabajador ?? '').trim(), cargo: (f.Cargo ?? '').trim(), area: (f.Area ?? '').trim() },

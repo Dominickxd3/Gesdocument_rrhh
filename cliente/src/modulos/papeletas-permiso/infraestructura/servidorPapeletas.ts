@@ -11,6 +11,7 @@ interface PapeletaApi {
   id: string;
   numero: number;
   soloConsulta?: boolean;
+  anuladaEnPlataforma?: boolean;
   fecha: string;
   trabajador: { dni: string; nombre: string; cargo: string; area: string };
   consideracion: string;
@@ -36,6 +37,7 @@ const aPapeleta = (p: PapeletaApi): Papeleta => {
     id: p.id,
     numero: p.numero,
     soloConsulta: p.soloConsulta,
+    anuladaEnPlataforma: p.anuladaEnPlataforma,
     fecha: p.fecha,
     trabajador: { ...p.trabajador, sede: buscarTrabajador(p.trabajador.dni)?.sede || undefined },
     tipo: tipoDesdeTexto(consideracion),

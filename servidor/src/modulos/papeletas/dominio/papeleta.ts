@@ -20,6 +20,7 @@ export interface PapeletaApi {
   id: string;
   numero: number;
   soloConsulta?: boolean;
+  anuladaEnPlataforma?: boolean;
   fecha: string; // fecha del permiso AAAA-MM-DD
   trabajador: { dni: string; nombre: string; cargo: string; area: string };
   /** "A considerar" tal como está en el sistema actual (Comisión, Compensación…). */

@@ -53,6 +53,7 @@ export interface Papeleta {
   id: string;
   numero: number;
   soloConsulta?: boolean;
+  anuladaEnPlataforma?: boolean;
   /** Fecha del permiso, AAAA-MM-DD. */
   fecha: string;
   trabajador: Trabajador;
@@ -154,7 +155,8 @@ export const numeroPapeleta = (numero: number) => String(numero).padStart(4, '0'
 export const faltaFirmaColaborador = (p: Papeleta) => !p.soloConsulta && p.estado === 'aprobada' && !p.firmaColaborador;
 export const puedeEditar = (p: Papeleta) => !p.soloConsulta && p.estado === 'pendiente';
 export const puedeResolver = (p: Papeleta) => !p.soloConsulta && p.estado === 'pendiente';
-export const puedeAnular = (p: Papeleta) => !p.soloConsulta && p.estado !== 'anulada';
+export const puedeAnular = (p: Papeleta) => p.estado !== 'anulada';
+export const puedeRestaurar = (p: Papeleta) => p.estado === 'anulada' && (!p.soloConsulta || p.anuladaEnPlataforma === true);
 
 export interface ResumenPapeletas {
   pendientes: number;

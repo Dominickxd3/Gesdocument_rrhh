@@ -3,7 +3,7 @@ import { useFilasDisponibles } from '@/compartido/ganchos/useFilasDisponibles';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
 import { Button } from 'primereact/button';
-import { puedeAnular, puedeResolver, type Papeleta, numeroPapeleta } from '../dominio/papeleta';
+import { puedeResolver, type Papeleta, numeroPapeleta } from '../dominio/papeleta';
 import { Avatar, Horario, InsigniaEstado } from './Insignias';
 
 interface Propiedades {
@@ -13,7 +13,6 @@ interface Propiedades {
   alAbrir: (p: Papeleta) => void;
   alAprobar: (p: Papeleta) => void;
   alRechazar: (p: Papeleta) => void;
-  alAnular: (p: Papeleta) => void;
   alLimpiarFiltros: () => void;
 }
 
@@ -63,7 +62,6 @@ export function TablaPapeletas({
   alAbrir,
   alAprobar,
   alRechazar,
-  alAnular,
   alLimpiarFiltros,
 }: Propiedades) {
   const { ref, filas: FILAS } = useFilasDisponibles();
@@ -91,7 +89,7 @@ export function TablaPapeletas({
         />
       </div>
     ) : (
-      <div><InsigniaEstado estado={p.estado} />{p.soloConsulta && <small>Histórica · Solo consulta</small>}</div>
+      <div><InsigniaEstado estado={p.estado} />{p.soloConsulta && <small>Histórica</small>}</div>
     );
 
   const vacio = (
@@ -128,18 +126,6 @@ export function TablaPapeletas({
         <Column header="Motivo" body={(p: Papeleta) => <Motivo p={p} />} className="pp-col-motivo" headerClassName="pp-col-motivo" />
         <Column header="Horario" body={(p: Papeleta) => <Horario papeleta={p} />} className="pp-col-horario" headerClassName="pp-col-horario" />
         <Column header="Estado" body={estadoOAcciones} className="pp-col-estado" headerClassName="pp-col-estado" />
-        <Column header="Acciones" body={(p: Papeleta) => (
-          <div className="pp-acciones" onClick={e => e.stopPropagation()}>
-            <Button label="Ver" icon="pi pi-eye" text size="small" onClick={() => alAbrir(p)} />
-            {p.estado !== 'anulada' && (
-              <Button label="Anular" icon="pi pi-ban" text size="small" className="pp-boton-peligro"
-                disabled={!puedeAnular(p)}
-                tooltip={p.soloConsulta ? 'Papeleta historica: solo consulta. No se modifica desde esta plataforma.' : 'Anular esta papeleta'}
-                tooltipOptions={{ showOnDisabled: true, position: 'left' }}
-                onClick={() => alAnular(p)} />
-            )}
-          </div>
-        )} />
       </DataTable>
 
       {total > 0 && (
