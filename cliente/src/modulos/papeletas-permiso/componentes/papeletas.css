@@ -852,3 +852,13 @@
 
 /* Panel sin botones al pie (p. ej. documento pendiente de firma): aire abajo para que no parezca cortado. */
 .pp-panel .pp-panel__contenido:not(:has(> .pp-panel__pie)) { padding-bottom: 24px; }
+
+/* Confirmación compacta (p. ej. «Anular papeleta»): sin ocupar media pantalla. */
+.pp-confirmacion.p-confirm-dialog { border-radius: var(--pp-radio); }
+.pp-confirmacion .p-dialog-header { padding: 18px 20px 6px; }
+.pp-confirmacion .p-dialog-title { font-size: 1.05rem; font-weight: 700; }
+.pp-confirmacion .p-dialog-content { gap: 12px; align-items: flex-start; padding: 6px 20px 16px; }
+.pp-confirmacion .p-confirm-dialog-icon { color: var(--pp-rojo-solido); font-size: 1.25rem; margin-top: 2px; }
+.pp-confirmacion .p-confirm-dialog-message { margin: 0; color: var(--pp-gris-700); font-size: 0.92rem; line-height: 1.45; }
+.pp-confirmacion .p-dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 0 20px 18px; }
+.pp-confirmacion .p-dialog-footer .p-button { height: 36px; margin: 0; padding: 0 14px; font-size: 0.9rem; }

@@ -82,12 +82,17 @@ function PapeletasRrhh() {
   const anular = (p: Papeleta) =>
     confirmDialog({
       header: `Anular papeleta N° ${numeroPapeleta(p.numero)}`,
-      message: 'Se quitará del listado vigente y pasará a «Ver anuladas». Su registro se conserva y podrás restaurarla después.',
+      message: 'Pasará a «Ver anuladas». Podrás restaurarla después.',
       icon: 'pi pi-ban',
       acceptLabel: 'Sí, anular',
       rejectLabel: 'Cancelar',
       acceptClassName: 'pp-boton-rechazar-lleno',
       rejectClassName: 'p-button-text',
+      // Ventana compacta, como las demás confirmaciones; Enter no anula por accidente.
+      className: 'pp-confirmacion',
+      style: { width: '400px' },
+      breakpoints: { '480px': '92vw' },
+      defaultFocus: 'reject',
       accept: () => void ejecutar(() => pp.anular(p.id), () => avisar(`Papeleta N° ${numeroPapeleta(p.numero)} anulada`, undefined, 'info')),
     });
 
