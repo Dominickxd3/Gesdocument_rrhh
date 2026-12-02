@@ -63,7 +63,10 @@ export const enrutador = createBrowserRouter([
       { path: 'descansos-medicos', element: gestion('/mi-expediente/descansos-medicos', <PaginaDescansosMedicos />) },
       { path: 'incidencias', element: gestion('/mi-expediente/memorandums', <PaginaIncidencias />) },
       { path: 'trabajadores', element: solo(GESTORES, <PaginaTrabajadores />) },
-      { path: 'copias-red', element: solo(GESTORES, <PaginaCopiasRed />) },
+      // Configuración: por ahora solo «Copias en la red».
+      { path: 'configuracion', element: <Navigate to="/configuracion/copias-red" replace /> },
+      { path: 'configuracion/copias-red', element: solo(GESTORES, <PaginaCopiasRed />) },
+      { path: 'copias-red', element: <Navigate to="/configuracion/copias-red" replace /> },
       { path: 'plantillas', element: solo(GESTORES, <PaginaPlantillas />) },
       { path: 'reportes', element: solo(GESTORES, <PaginaReportes />) },
       { path: 'mi-perfil', element: <PaginaMiCuenta /> },
