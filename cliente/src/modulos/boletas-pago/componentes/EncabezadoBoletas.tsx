@@ -1,6 +1,6 @@
 import { Dropdown } from 'primereact/dropdown';
 import { Button } from 'primereact/button';
-import { NOMBRES_MESES, TODOS_PERIODOS, clavePeriodo, nombrePeriodo, type Periodo } from '../dominio/boleta';
+import { NOMBRES_MESES, clavePeriodo, nombrePeriodo, type Periodo } from '../dominio/boleta';
 
 interface PropiedadesEncabezadoBoletas {
   periodos: Periodo[];
@@ -17,19 +17,18 @@ export function EncabezadoBoletas({
   alCambiarPeriodo,
   alRecargar,
 }: PropiedadesEncabezadoBoletas) {
-  const anios = [{ label: 'Todos los años', value: 0 }, ...[...new Set(periodos.map((p) => p.anio))].map(value => ({label: String(value), value}))];
-  const meses = [{ etiqueta: 'Todos los periodos', valor: 0 }, ...periodos
+  const anios = [...new Set(periodos.map(p => p.anio))].sort((a,b) => b-a);
+  const meses = periodos
     .filter((p) => p.anio === periodo.anio)
     .sort((a, b) => a.mes - b.mes)
     .map((p) => ({
       etiqueta: `${NOMBRES_MESES[p.mes - 1]}${p.estado === 'en_curso' ? ' (En curso)' : ''}`,
       valor: p.mes,
-    }))];
+    }));
 
   const cambiarAnio = (anio: number) => {
-    if (!anio) { alCambiarPeriodo(clavePeriodo(TODOS_PERIODOS)); return; }
     // Conserva el mes si existe en el nuevo año; si no, toma el más reciente disponible.
-    const delAnio = periodos.filter((p) => p.anio === anio);
+    const delAnio = periodos.filter((p) => p.anio === anio).sort((a,b) => b.mes-a.mes);
     const destino = delAnio.find((p) => p.mes === periodo.mes) ?? delAnio[0];
     if (destino) alCambiarPeriodo(clavePeriodo(destino));
   };
@@ -56,7 +55,7 @@ export function EncabezadoBoletas({
           options={meses}
           optionLabel="etiqueta"
           optionValue="valor"
-          onChange={(e) => alCambiarPeriodo(clavePeriodo(e.value ? { anio: periodo.anio, mes: e.value as number } : TODOS_PERIODOS))}
+          onChange={(e) => alCambiarPeriodo(clavePeriodo({ anio: periodo.anio, mes: e.value as number }))}
           aria-label="Mes"
           className="selector-mes"
           scrollHeight="320px"

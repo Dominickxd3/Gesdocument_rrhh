@@ -104,7 +104,7 @@ function BoletasRrhh() {
     <p role={boletas.error?'alert':'status'}>{boletas.error??(boletas.cargando?'Cargando boletas…':'No hay periodos de boletas disponibles.')}</p>
     {!boletas.cargando && <Button label="Reintentar" icon="pi pi-refresh" className="pp-boton-secundario" onClick={boletas.reintentar}/>}
   </div>;
-  const envioMasivoBloqueado = !periodo.anio || periodo.estado === 'en_curso';
+  const envioMasivoBloqueado = periodo.estado === 'en_curso';
 
   return (
     <div className="pagina-boletas">
@@ -122,8 +122,8 @@ function BoletasRrhh() {
           if(cargandoErp) return;
           setCargandoErp(true);
           try {
-            const carga = origen === 'real' && periodo.anio
-              ? await pedir<{ sinPlanilla?: boolean }>('/boletas/cargar',{method:'POST',body:JSON.stringify({periodo:periodo.anio?String(periodo.anio)+String(periodo.mes).padStart(2,'0'):null})})
+            const carga = origen === 'real'
+              ? await pedir<{ sinPlanilla?: boolean }>('/boletas/cargar',{method:'POST',body:JSON.stringify({periodo:String(periodo.anio)+String(periodo.mes).padStart(2,'0')})})
               : null;
             await boletas.recargar();
             if (carga?.sinPlanilla)
@@ -136,7 +136,6 @@ function BoletasRrhh() {
 
 
       {periodo.estado === 'en_curso' && <AvisoPeriodoEnCurso />}
-      {!periodo.anio && <p>Mostrando todos los periodos. Selecciona un mes para habilitar el envío masivo.</p>}
 
       {boletas.error && <p role="alert">{boletas.error} <Button label="Reintentar" text onClick={boletas.reintentar}/></p>}
       <TarjetasResumen resumen={boletas.resumenPeriodo} />

@@ -99,23 +99,6 @@ function diasEnMes(d: Descanso, mes: string) {
   return dias;
 }
 
-/** Todos los meses con actividad, incluyendo descansos que cruzan un mes. */
-function mesesDisponiblesDe(fechas: string[], descansos: Descanso[]) {
-  const claves = new Set(fechas.filter(f => /^\d{4}-\d{2}-\d{2}/.test(f)).map(f => f.slice(0,7)));
-  for (const d of descansos) {
-    if (!d.reconocido) continue;
-    const inicio = new Date(d.reconocido.inicio.slice(0,7) + '-01T12:00:00');
-    const fin = d.reconocido.fin.slice(0,7);
-    for (let i = 0; Number.isFinite(inicio.getTime()) && aDiaLocal(inicio).slice(0,7) <= fin && i < 1200; i++) {
-      claves.add(aDiaLocal(inicio).slice(0,7)); inicio.setMonth(inicio.getMonth()+1);
-    }
-  }
-  return [...claves].sort().map(clave => {
-    const fecha = new Date(clave + '-01T12:00:00');
-    return { clave, etiqueta: formatoMes.format(fecha).replace('.', '') + ' ' + clave.slice(2,4), nombre: mayuscula(formatoMesLargo.format(fecha)) };
-  });
-}
-
 /** Plazo de atención de cada pendiente, en días. */
 const PLAZOS = { papeletas: 1, descansos: 3, documentos: 3, incidencias: 7 };
 
@@ -275,7 +258,7 @@ function TableroGestor() {
   const areasMasFirmadas = [...porArea.values()].sort((a, b) => b.valor - a.valor || b.total - a.total || a.etiqueta.localeCompare(b.etiqueta, 'es')).slice(0, 5);
 
   /* --- KPI 3 y gráfico 2: tendencia de los 6 meses que terminan en el mes elegido --- */
-  const meses = todos ? mesesDisponiblesDe(papeletas.map(p => p.fecha), descansos) : ultimosMeses(3, new Date(anio, mes - 1, 1));
+  const meses = ultimosMeses(3, todos ? new Date() : new Date(anio, mes - 1, 1));
   // Cada mes del año tiene su color.
   const papeletasMes: Mes[] = meses.map((m) => ({ etiqueta: m.etiqueta, nombre: m.nombre, valor: papeletas.filter((p) => p.estado !== 'anulada' && p.fecha.startsWith(m.clave)).length }));
   const descansoMes: Mes[] = meses.map((m) => ({ etiqueta: m.etiqueta, nombre: m.nombre, valor: descansos.reduce((s, d) => s + diasEnMes(d, m.clave), 0) }));
@@ -486,7 +469,7 @@ function TableroTrabajador({ usuario }: { usuario: UsuarioSesion }) {
   /* --- Días de descanso del mes y papeletas de los 3 meses hasta el elegido --- */
   const diasDescanso = descansos.filter((d) => d.trabajador.dni === dni).reduce((s, d) => s + diasEnMes(d, clave), 0);
   const papeletasMes: Mes[] = conSemaforo(
-    (todos ? mesesDisponiblesDe(papeletas.filter(p => p.trabajador.dni === dni).map(p => p.fecha), descansos.filter(d => d.trabajador.dni === dni)) : ultimosMeses(3, new Date(anio, mes - 1, 1))).map((m) => ({
+    ultimosMeses(3, todos ? new Date() : new Date(anio, mes - 1, 1)).map((m) => ({
       etiqueta: m.etiqueta,
       nombre: m.nombre,
       valor: papeletas.filter((p) => (p.trabajador?.dni || '').trim() === (dni || '').trim() && p.estado !== 'anulada' && p.fecha.startsWith(m.clave)).length,

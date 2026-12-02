@@ -1,6 +1,6 @@
 import { ahoraLocal } from '@/compartido/formato/fechas';
 import { SIN_RANGO, enRango, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
-import { ordenarPorTrabajador } from '@/compartido/formato/orden';
+import { compararCreacionReciente } from '../dominio/papeleta';
 import { useCallback, useMemo, useState } from 'react';
 import { leerFiltroDeEnlace } from '@/compartido/navegacion/filtroDeEnlace';
 import { almacenPapeletas, resolverPapeletas, crearPapeleta } from './almacenPapeletas';
@@ -77,11 +77,7 @@ export function usePapeletas(usuario = USUARIO_PRUEBA) {
   const visibles = useMemo(
     // Con "Ver anuladas" el filtro de estado no aplica: todas son anuladas.
     () =>
-      ordenarPorTrabajador(
-        filtros.estado === 'todas' || filtros.verAnuladas ? sinFiltroEstado : sinFiltroEstado.filter((p) => p.estado === filtros.estado),
-        (p) => p.trabajador.nombre,
-        (p) => p.numero,
-      ),
+      [...(filtros.estado === 'todas' || filtros.verAnuladas ? sinFiltroEstado : sinFiltroEstado.filter((p) => p.estado === filtros.estado))].sort(compararCreacionReciente),
     [sinFiltroEstado, filtros.estado, filtros.verAnuladas],
   );
 

@@ -66,7 +66,7 @@ export function TablaPapeletas({
 }: Propiedades) {
   const { ref, filas: FILAS } = useFilasDisponibles();
   const [primera, setPrimera] = useState(0);
-  useEffect(() => setPrimera(0), [papeletas.length, FILAS]);
+  useEffect(() => setPrimera(0), [papeletas, FILAS]);
 
   const total = papeletas.length;
   const pagina = Math.floor(primera / FILAS) + 1;
@@ -120,7 +120,7 @@ export function TablaPapeletas({
         className="pp-tabla"
       >
         <Column selectionMode="multiple" headerStyle={{ width: '3rem' }} />
-        <Column field="numero" header="N° · Fecha" sortable body={(p: Papeleta) => <NumeroFecha p={p} />} className="pp-col-fecha" headerClassName="pp-col-fecha" />
+        <Column field="numero" header="N° · Fecha" body={(p: Papeleta) => <NumeroFecha p={p} />} className="pp-col-fecha" headerClassName="pp-col-fecha" />
         <Column header="Trabajador" body={(p: Papeleta) => <Trabajador p={p} />} />
         <Column header="Área" body={(p: Papeleta) => p.trabajador.area} className="col-area" headerClassName="col-area" />
         <Column header="Motivo" body={(p: Papeleta) => <Motivo p={p} />} className="pp-col-motivo" headerClassName="pp-col-motivo" />

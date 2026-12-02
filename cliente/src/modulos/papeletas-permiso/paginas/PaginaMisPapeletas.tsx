@@ -12,7 +12,7 @@ import { fechaLarga } from '@/compartido/almacen/crearAlmacen';
 import '@/compartido/estilos/listados';
 import '@/modulos/documentos/componentes/expediente.css';
 import { cargarPapeletas, firmarPapeleta, usePapeletasCompartidas } from '../aplicacion/almacenPapeletas';
-import { textoConsiderar, faltaFirmaColaborador, puedeImprimir, type Papeleta, numeroPapeleta } from '../dominio/papeleta';
+import { compararCreacionReciente, textoConsiderar, faltaFirmaColaborador, puedeImprimir, type Papeleta, numeroPapeleta } from '../dominio/papeleta';
 import { Horario, InsigniaEstado } from '../componentes/Insignias';
 import { VentanaMiPapeleta } from '../componentes/VentanaMiPapeleta';
 import '../componentes/papeletas.css';
@@ -44,7 +44,7 @@ export function PaginaMisPapeletas() {
       .filter((p) => (p.trabajador?.dni || '').trim() === dni)
       // Las anuladas solo las ven RR. HH. y el administrador.
       .filter((p) => p.estado !== 'anulada' || esGestor(usuario))
-      .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero);
+      .sort(compararCreacionReciente);
   }, [papeletas, usuario]);
   const abierta = mias.find((p) => p.id === idAbierta) ?? null;
   const porFirmar = mias.filter(faltaFirmaColaborador);

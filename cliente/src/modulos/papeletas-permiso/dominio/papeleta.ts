@@ -94,6 +94,16 @@ export interface ControlSalida {
   nota?: string;
 }
 
+/** Mas reciente por creacion, independientemente de la fecha solicitada para el permiso. */
+export function compararCreacionReciente(a: Papeleta, b: Papeleta): number {
+  const creado = (p: Papeleta) => {
+    const fecha = p.historial.find(e => e.accion === 'creada')?.fecha;
+    const instante = fecha ? Date.parse(fecha) : NaN;
+    return Number.isFinite(instante) ? instante : 0;
+  };
+  return creado(b) - creado(a) || b.numero - a.numero || b.id.localeCompare(a.id);
+}
+
 export interface DatosPapeleta {
   fecha: string;
   trabajador: Trabajador;
