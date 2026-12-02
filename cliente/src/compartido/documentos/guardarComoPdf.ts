@@ -1,4 +1,4 @@
-import { archivarPdfVisible } from './archivosRed';
+import { archivarPdfVisible, avisarCopiaFallida } from './archivosRed';
 import { notificar } from '@/compartido/notificaciones/notificaciones';
 /**
  * Descarga un documento en pantalla (boleta, contrato, papeleta, memorándum) como archivo PDF,
@@ -381,8 +381,8 @@ export async function guardarComoPdf(
     notificar.error('No se pudo generar el PDF', 'Vuelve a intentarlo en unos segundos.');
     return;
   }
-  let archivado=false;
-  try {archivado=await archivarPdfVisible(elemento,pdf,nombre);}catch(e){notificar.error('No se pudo guardar en la red',(e as Error).message);return;}
+  // La copia en la red no retrasa la descarga: si el servidor no responde, se reintenta sola.
+  const archivo = archivarPdfVisible(elemento, pdf, nombre);
   const enlace = document.createElement('a');
   enlace.href = URL.createObjectURL(pdf);
   enlace.download = `${nombre}.pdf`;
@@ -390,7 +390,14 @@ export async function guardarComoPdf(
   enlace.click();
   enlace.remove();
   setTimeout(() => URL.revokeObjectURL(enlace.href), 2000);
-  notificar.exito(archivado?'PDF archivado y descargado':'PDF descargado', `${nombre}.pdf`);
+  const primero = await Promise.race([
+    archivo.then((ok) => (ok ? 'archivado' : 'descargado')).catch(() => 'reintentando'),
+    new Promise<'reintentando'>((r) => setTimeout(() => r('reintentando'), 4000)),
+  ]);
+  notificar.exito(primero === 'archivado' ? 'PDF archivado y descargado' : 'PDF descargado', `${nombre}.pdf`);
+  if (primero === 'reintentando') {
+    archivo.then((ok) => ok && notificar.exito('Copia guardada en la red', `${nombre}.pdf`)).catch(avisarCopiaFallida);
+  }
 }
 
 /**
@@ -402,7 +409,7 @@ export async function archivarComoPdf(elemento: HTMLElement | null, nombre: stri
   try {
     return await archivarPdfVisible(elemento, armarPdf(await paginar(await dibujar(elemento))), nombre);
   } catch (e) {
-    notificar.error('No se pudo guardar la copia en la red', (e as Error).message);
+    avisarCopiaFallida(e);
     return false;
   }
 }

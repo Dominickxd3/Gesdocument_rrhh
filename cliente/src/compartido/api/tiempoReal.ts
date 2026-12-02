@@ -1,7 +1,7 @@
 import { AVISO_SESION } from '@/compartido/sesion/eventosSesion';
 import { leerSesion } from '@/compartido/sesion/almacenSesion';
 import { notificar } from '@/compartido/notificaciones/notificaciones';
-export type TipoActualizacion='personales'|'boletas'|'papeletas'|'descansos'|'incidencias'|'trabajadores';
+export type TipoActualizacion='copiasRed'|'personales'|'boletas'|'papeletas'|'descansos'|'incidencias'|'trabajadores';
 const escuchas=new Map<TipoActualizacion,Set<()=>void>>();
 export function escucharActualizaciones(tipo:TipoActualizacion,avisar:()=>void){
  const grupo=escuchas.get(tipo)??new Set();grupo.add(avisar);escuchas.set(tipo,grupo);return ()=>{grupo.delete(avisar);};

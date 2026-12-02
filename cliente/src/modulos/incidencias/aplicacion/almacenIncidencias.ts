@@ -1,4 +1,4 @@
-import { archivarRegistro } from '@/compartido/documentos/archivosRed';
+import { archivarRegistro, avisarCopiaFallida } from '@/compartido/documentos/archivosRed';
 import { pedir } from '@/compartido/api/pedir';
 import { notificar } from '@/compartido/notificaciones/notificaciones';
 import { escucharActualizaciones } from '@/compartido/api/tiempoReal';
@@ -118,7 +118,7 @@ async function accionServidor(i: Incidencia, cuerpo: Record<string, unknown>) {
     pedir<Incidencia>(`/incidencias/${i.numero}`, { method: 'PATCH', body: JSON.stringify({ ...cuerpo, revision: i.revision }) }),
   );
   reemplazar(a);
-  void archivarRegistro('incidencias',a,a.dni,a.evidencias).catch((e)=>console.warn('No se pudo archivar incidencia en la red:',e)); // copia en la red en segundo plano
+  void archivarRegistro('incidencias',a,a.dni,a.evidencias).catch(avisarCopiaFallida); // copia en la red en segundo plano
 }
 
 if (typeof window !== 'undefined') {
@@ -134,7 +134,7 @@ if (typeof window !== 'undefined') {
 async function actualizar(id:string,actuacion:Omit<Actuacion,'fecha'>,cambios:Partial<Incidencia>={}) {
  const actual=almacenIncidencias.leer().find(i=>i.id===id);if(!actual)throw new Error('Incidencia no encontrada.');
  const siguiente={...actual,...cambios,actuaciones:[...actual.actuaciones,{...actuacion,fecha:ahoraIso()}]};
- void archivarRegistro('incidencias',siguiente,siguiente.dni,siguiente.evidencias).catch((e)=>console.warn('No se pudo archivar incidencia en la red:',e)); // copia en la red en segundo plano
+ void archivarRegistro('incidencias',siguiente,siguiente.dni,siguiente.evidencias).catch(avisarCopiaFallida); // copia en la red en segundo plano
  almacenIncidencias.escribir(lista=>lista.map(i=>i.id===id?siguiente:i));
 }
 
@@ -142,7 +142,7 @@ async function actualizar(id:string,actuacion:Omit<Actuacion,'fecha'>,cambios:Pa
 export async function registrarIncidencia(datos: Pick<Incidencia, 'dni' | 'trabajador' | 'fecha' | 'asunto' | 'descripcion' | 'evidencias'>, usuario: string) {
   if (esReal()) {
     const nueva = await conAviso('No se pudo registrar la incidencia', () => pedir<Incidencia>('/incidencias', { method: 'POST', body: JSON.stringify(datos) }));
-    void archivarRegistro('incidencias',nueva,nueva.dni,nueva.evidencias).catch((e)=>console.warn('No se pudo archivar incidencia en la red:',e)); // copia en la red en segundo plano
+    void archivarRegistro('incidencias',nueva,nueva.dni,nueva.evidencias).catch(avisarCopiaFallida); // copia en la red en segundo plano
     reemplazar(nueva);
     return nueva.numero;
   }
@@ -157,7 +157,7 @@ export async function registrarIncidencia(datos: Pick<Incidencia, 'dni' | 'traba
       memorandum: null,
       actuaciones: [{ tipo: 'registro', usuario, fecha: ahoraIso(), texto: datos.descripcion }],
     };
-  void archivarRegistro('incidencias',nueva,nueva.dni,nueva.evidencias).catch((e)=>console.warn('No se pudo archivar incidencia en la red:',e)); // copia en la red en segundo plano
+  void archivarRegistro('incidencias',nueva,nueva.dni,nueva.evidencias).catch(avisarCopiaFallida); // copia en la red en segundo plano
   almacenIncidencias.escribir([nueva,...lista]);
   return numero;
 }

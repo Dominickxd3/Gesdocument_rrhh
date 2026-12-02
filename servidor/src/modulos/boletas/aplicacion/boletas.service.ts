@@ -1,4 +1,5 @@
 import { ServicioArchivosRed, enSegundoPlano } from '../../archivos-red/archivos-red.service';
+import { ColaArchivosRed } from '../../archivos-red/cola-archivos-red.service';
 import { ServicioTiempoReal } from '../../tiempo-real/tiempo-real.module';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { fechaHora, firmaADataUrl, firmaDesdeDataUrl } from '../../base-datos/formato';
@@ -14,7 +15,7 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
  */
 @Injectable()
 export class ServicioBoletas {
-  constructor(@Inject(REPOSITORIO_BOLETAS) private readonly repositorio: RepositorioBoletas, private readonly tiempo:ServicioTiempoReal,private readonly red:ServicioArchivosRed) {}
+  constructor(@Inject(REPOSITORIO_BOLETAS) private readonly repositorio: RepositorioBoletas, private readonly tiempo:ServicioTiempoReal,private readonly red:ServicioArchivosRed,private readonly cola:ColaArchivosRed) {}
 
   async cargar(periodo: unknown) {
     if(periodo != null && (typeof periodo!=='string' || !/^\d{4}(0[1-9]|1[0-2])$/.test(periodo))) throw new BadRequestException('Periodo no válido (AAAAMM).');
@@ -22,7 +23,10 @@ export class ServicioBoletas {
     this.tiempo.emitir('boletas');
     // Las copias en la red (una por boleta del periodo) siguen en segundo plano: «Actualizar» responde al instante.
     const filas = await this.repositorio.listar({dni:null,periodo:periodo as string|null??null});
-    enSegundoPlano(`boletas ${periodo ?? 'recientes'}`, async () => { for (const f of filas) await this.red.boleta(f.IdBoleta).catch(() => undefined); });
+    enSegundoPlano(`boletas ${periodo ?? 'recientes'}`, async () => {
+      // Si la red no responde, se deja para la próxima carga (las firmadas van por la cola al firmar).
+      for (const f of filas) await this.red.boleta(f.IdBoleta);
+    });
     return resultado;
   }
 
@@ -50,7 +54,7 @@ export class ServicioBoletas {
     const b = await this.repositorio.anularFirma(id, texto, usuario);
     if (!b) throw new ConflictException('La boleta no está firmada.');
     // Se borra de la carpeta de red el PDF que tenía la firma anulada (en segundo plano).
-    enSegundoPlano(`firma anulada ${id}`, () => this.red.boletaFirmaAnulada(id));
+    this.cola.encolar({ tipo: 'boleta-anulada', referencia: String(id), usuario, descripcion: `Quitar boleta con firma anulada: ${MESES[b.Mes - 1] ?? ''} ${b.Anio} · DNI ${b.Dni}` });
     this.tiempo.emitir('boletas');
     this.tiempo.emitir('boletas', b.Dni, null, {
       titulo: `RR. HH. anuló la firma de tu boleta de ${MESES[b.Mes - 1] ?? ''} ${b.Anio}`,
@@ -94,7 +98,7 @@ export class ServicioBoletas {
     await this.repositorio.guardarFirma(idBoleta, dni, firmaDesdeDataUrl(imagen));
     const [actualizada] = (await this.repositorio.listar({ dni, periodo: fila.Periodo })).filter((f) => f.IdBoleta === idBoleta);
     this.tiempo.emitir('boletas',dni);
-    enSegundoPlano(`boleta ${idBoleta}`, () => this.red.boleta(idBoleta));
+    this.cola.encolar({ tipo: 'boleta', referencia: String(idBoleta), usuario: dni, descripcion: `Boleta firmada ${fila.Periodo} · DNI ${dni}` });
     return this.aApi(actualizada);
   }
 

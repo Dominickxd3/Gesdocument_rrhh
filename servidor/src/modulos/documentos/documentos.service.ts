@@ -1,4 +1,5 @@
-import { ETIQUETAS_TIPO, ServicioArchivosRed, enSegundoPlano } from '../archivos-red/archivos-red.service';
+import { ETIQUETAS_TIPO, ServicioArchivosRed } from '../archivos-red/archivos-red.service';
+import { ColaArchivosRed } from '../archivos-red/cola-archivos-red.service';
 import { ServicioTiempoReal } from '../tiempo-real/tiempo-real.module';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +17,7 @@ const texto = (v: unknown, maximo: number) => typeof v === 'string' ? v.trim().s
 @Injectable()
 export class ServicioDocumentos {
   readonly cambios = new Subject<{dni: string}>();
-  constructor(private readonly bd: ServicioBaseDatos,private readonly red:ServicioArchivosRed,private readonly tiempo:ServicioTiempoReal) {}
+  constructor(private readonly bd: ServicioBaseDatos,private readonly red:ServicioArchivosRed,private readonly tiempo:ServicioTiempoReal,private readonly cola:ColaArchivosRed) {}
 
   private permitido(u: UsuarioSesionApi, f: {Dni:string;Estado:string}) {
     if (!esGestor(u) && (u.dni !== f.Dni || f.Estado === 'preparacion')) throw new NotFoundException('Documento no encontrado.');
@@ -155,7 +156,7 @@ export class ServicioDocumentos {
     if(!rowsAffected.some(n=>n===1))throw new ConflictException('Otra sesión modificó el documento. Actualiza antes de continuar.');
     this.cambios.next({dni:f.Dni});
     // La copia (o el renombrado «ANULADO») en la red sigue en segundo plano.
-    if(!eliminado)enSegundoPlano(`documento ${id}`, () => this.red.documento(id,u.id));
+    if(!eliminado)this.cola.encolar({tipo:'documento',referencia:id,usuario:u.id,descripcion:`${ETIQUETAS_TIPO[d.tipo]??'Documento'} · DNI ${f.Dni}`});
     if(!eliminado&&d.estado==='pendiente_firma'&&['enviar','corregir'].includes(accion))this.avisarPorFirmar(f.Dni,accion==='corregir');
     if(accion==='anular')this.tiempo.emitir('documentos',f.Dni,null,{titulo:`RR. HH. anuló tu ${ETIQUETAS_TIPO[d.tipo]??'documento'}`,detalle:texto(c.motivo,500)||undefined,ruta:'/mi-expediente/documentos'});
     return eliminado?{id,eliminado:true}:this.obtener(id,u);

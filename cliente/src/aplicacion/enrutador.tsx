@@ -14,6 +14,7 @@ import { PaginaControlSalidas } from '@/modulos/control-salidas/paginas/PaginaCo
 import { PaginaDescansosMedicos } from '@/modulos/descansos-medicos/paginas/PaginaDescansosMedicos';
 import { PaginaIncidencias } from '@/modulos/incidencias/paginas/PaginaIncidencias';
 import { PaginaTrabajadores } from '@/modulos/trabajadores/paginas/PaginaTrabajadores';
+import { PaginaCopiasRed } from '@/modulos/copias-red/paginas/PaginaCopiasRed';
 import { PaginaPlantillas } from '@/modulos/plantillas/paginas/PaginaPlantillas';
 import { PaginaReportes } from '@/modulos/reportes/paginas/PaginaReportes';
 import { PaginaInicioSesion } from '@/modulos/autenticacion/paginas/PaginaInicioSesion';
@@ -62,6 +63,7 @@ export const enrutador = createBrowserRouter([
       { path: 'descansos-medicos', element: gestion('/mi-expediente/descansos-medicos', <PaginaDescansosMedicos />) },
       { path: 'incidencias', element: gestion('/mi-expediente/memorandums', <PaginaIncidencias />) },
       { path: 'trabajadores', element: solo(GESTORES, <PaginaTrabajadores />) },
+      { path: 'copias-red', element: solo(GESTORES, <PaginaCopiasRed />) },
       { path: 'plantillas', element: solo(GESTORES, <PaginaPlantillas />) },
       { path: 'reportes', element: solo(GESTORES, <PaginaReportes />) },
       { path: 'mi-perfil', element: <PaginaMiCuenta /> },

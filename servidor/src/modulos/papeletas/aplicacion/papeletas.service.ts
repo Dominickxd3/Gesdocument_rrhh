@@ -1,4 +1,4 @@
-import { ServicioArchivosRed, enSegundoPlano } from '../../archivos-red/archivos-red.service';
+import { ColaArchivosRed } from '../../archivos-red/cola-archivos-red.service';
 import { ServicioTiempoReal, type AvisoColaborador } from '../../tiempo-real/tiempo-real.module';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { fecha, fechaHora, firmaADataUrl, firmaDesdeDataUrl, hora, textoOpcional, validarFecha, validarHora, validarDocumento } from '../../base-datos/formato';
@@ -27,7 +27,7 @@ const DECISIONES: DecisionPapeleta[] = ['aprobada', 'rechazada', 'anulada', null
  */
 @Injectable()
 export class ServicioPapeletas {
-  constructor(@Inject(REPOSITORIO_PAPELETAS) private readonly repositorio: RepositorioPapeletas, private readonly tiempo:ServicioTiempoReal,private readonly red:ServicioArchivosRed) {}
+  constructor(@Inject(REPOSITORIO_PAPELETAS) private readonly repositorio: RepositorioPapeletas, private readonly tiempo:ServicioTiempoReal,private readonly cola:ColaArchivosRed) {}
 
   async crear(cuerpo: Record<string, unknown>, usuario: string): Promise<PapeletaApi> {
     const fechaPermiso=validarFecha(cuerpo.fecha,'Fecha del permiso');
@@ -105,7 +105,7 @@ export class ServicioPapeletas {
   private async publicar(f: FilaPapeleta, aviso?: AvisoColaborador) {
     this.tiempo.emitir('papeletas', (f.Dni ?? '').trim() || undefined, f.Sede, aviso);
     // La copia en la red no bloquea la respuesta ni el aviso en tiempo real.
-    enSegundoPlano(`papeleta ${f.IdPP}`, () => this.red.papeleta(f.IdPP));
+    this.cola.encolar({ tipo: 'papeleta', referencia: String(f.IdPP), descripcion: `Papeleta N° ${String(f.Numero ?? f.IdPP).padStart(4, '0')} · DNI ${(f.Dni ?? '').trim()}` });
     return this.aApi(f);
   }
   private async existente(idPP: number): Promise<FilaPapeleta> {

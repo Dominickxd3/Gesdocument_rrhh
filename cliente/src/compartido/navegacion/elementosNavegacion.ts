@@ -67,6 +67,7 @@ export const gruposNavegacion: GrupoNavegacion[] = [
       { etiqueta: 'Trabajadores', ruta: '/trabajadores', icono: 'pi pi-users', roles: GESTORES },
       { etiqueta: 'Plantillas', ruta: '/plantillas', icono: 'pi pi-table', roles: GESTORES },
       { etiqueta: 'Reportes', ruta: '/reportes', icono: 'pi pi-chart-bar', roles: GESTORES },
+      { etiqueta: 'Copias en la red', ruta: '/copias-red', icono: 'pi pi-cloud-upload', roles: GESTORES },
     ],
   },
 ];

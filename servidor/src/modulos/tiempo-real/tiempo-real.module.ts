@@ -2,7 +2,7 @@ import { Global, Module, Injectable, Controller, Sse, MessageEvent } from '@nest
 import { Subject, Observable, merge, interval, filter, map, startWith } from 'rxjs';
 import { UsuarioActual, esGestor } from '../sesion/seguridad/acceso';
 import type { UsuarioSesionApi } from '../sesion/dominio/sesion';
-export type TipoCambio = 'personales' | 'boletas' | 'papeletas' | 'documentos' | 'descansos' | 'incidencias' | 'trabajadores';
+export type TipoCambio = 'copiasRed' | 'personales' | 'boletas' | 'papeletas' | 'documentos' | 'descansos' | 'incidencias' | 'trabajadores';
 /** Aviso visible para el colaborador del cambio (p. ej. "Tienes una boleta nueva"). */
 export interface AvisoColaborador {titulo:string;detalle?:string;ruta?:string;}
 interface Cambio {tipo:TipoCambio;dni?:string;sede?:string|null;aviso?:AvisoColaborador;}
