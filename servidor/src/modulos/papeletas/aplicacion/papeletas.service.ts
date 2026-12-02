@@ -13,12 +13,10 @@ import {
   type RepositorioPapeletas,
 } from '../dominio/papeleta';
 
-/** Sin filtro de trabajador se traen los últimos 6 meses (RR. HH.); el trabajador ve todas las suyas. */
 /** ¿Seguridad de `sede` ve la papeleta de un trabajador de `sedeTrabajador`? (misma regla que su pantalla) */
 const sedeVisible = (sede: string | null | undefined, sedeTrabajador: string | null | undefined) =>
   !sede?.trim() || !sedeTrabajador?.trim() || sedeTrabajador.trim() === sede.trim();
 
-const DIAS_POR_DEFECTO = 183;
 const DECISIONES: DecisionPapeleta[] = ['aprobada', 'rechazada', 'anulada', null];
 
 /**
@@ -58,13 +56,8 @@ export class ServicioPapeletas {
   }
 
   async listar(dni: string | null, desde: unknown, hasta: unknown): Promise<PapeletaApi[]> {
-    let inicio = validarFecha(desde, 'Fecha desde');
+    const inicio = validarFecha(desde, 'Fecha desde');
     const fin = validarFecha(hasta, 'Fecha hasta');
-    if (!dni && !inicio) {
-      const d = new Date();
-      d.setDate(d.getDate() - DIAS_POR_DEFECTO);
-      inicio = d.toISOString().slice(0, 10);
-    }
     const filas = await this.repositorio.listar({ dni, desde: inicio, hasta: fin });
     return filas.map((f) => this.aApi(f));
   }

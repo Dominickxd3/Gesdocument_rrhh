@@ -1,4 +1,4 @@
-import { SIN_RANGO, mesActualHastaHoy, periodoEnRango, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
+import { SIN_RANGO, periodoEnRango, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
 import { ordenarPorTrabajador } from '@/compartido/formato/orden';
 import { useCallback, useMemo, useState } from 'react';
 import { leerFiltroDeEnlace } from '@/compartido/navegacion/filtroDeEnlace';
@@ -22,7 +22,7 @@ export function useDescansos() {
   // Si se llega desde el Inicio, ya viene filtrado por trabajador y periodo.
   const [filtros, setFiltros] = useState<FiltrosDescansos>(() => {
     const e = leerFiltroDeEnlace();
-    return { ...FILTROS_INICIALES, busqueda: e.dni ?? '', fechas: e.desde ? { desde: e.desde, hasta: e.hasta ?? null } : mesActualHastaHoy() };
+    return { ...FILTROS_INICIALES, busqueda: e.dni ?? '', fechas: e.desde ? { desde: e.desde, hasta: e.hasta ?? null } : SIN_RANGO };
   });
 
   const actualizarFiltros = useCallback((c: Partial<FiltrosDescansos>) => setFiltros((f) => ({ ...f, ...c })), []);

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
 import { Button } from 'primereact/button';
-import type { Boleta } from '../dominio/boleta';
+import { nombrePeriodo, type Boleta } from '../dominio/boleta';
 import { InsigniaEnvio, InsigniaEstado } from './EstadoBoleta';
 
 interface PropiedadesTablaBoletas {
@@ -111,6 +111,7 @@ export function TablaBoletas({
         className="tabla-boletas"
       >
         <Column field="dni" header="DNI" sortable className="columna-dni" />
+        <Column header="Periodo" body={(b: Boleta) => b.periodo ? nombrePeriodo(b.periodo) : b.detalle.periodoPlanilla} />
         <Column field="trabajador" header="Trabajador" sortable className="columna-trabajador" />
         <Column field="area" header="Área" sortable className="columna-area" />
         <Column header="Estado" body={(b: Boleta) => <InsigniaEstado boleta={b} />} className="columna-estado" />

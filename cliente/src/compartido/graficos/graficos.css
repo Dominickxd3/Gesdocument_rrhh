@@ -269,3 +269,7 @@
 
 /* Unidad junto al número del indicador: "9 trámites", "5 de 9 enviadas", "43 días". */
 .gr-unidad { margin-left: 2px; color: #6b7280; font-size: 15px; font-weight: 500; }
+
+/* El historico completo conserva legibles los meses mediante desplazamiento horizontal. */
+.gr-columnas.es-extenso .gr-columnas__area { overflow-x: auto; padding-bottom: 8px; }
+.gr-columnas.es-extenso .gr-columnas__mes { min-width: 58px; }

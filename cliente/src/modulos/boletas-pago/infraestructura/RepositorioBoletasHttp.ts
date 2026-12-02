@@ -98,6 +98,7 @@ export const aDetalle = (d: DetalleOrigen | null): DetalleBoleta => ({
 const aBoleta = (b: BoletaApi): Boleta => ({
   id: b.id,
   numero: b.numero,
+  periodo: b.periodo,
   dni: b.dni,
   trabajador: b.trabajador,
   usuario: '',
@@ -133,7 +134,7 @@ export class RepositorioBoletasHttp implements RepositorioBoletas {
   }
 
   async listarBoletas(periodo: Periodo): Promise<Boleta[]> {
-    const lista = await pedir<BoletaApi[]>(`/boletas?periodo=${clavePeriodo(periodo).replace('-', '')}`);
+    const lista = await pedir<BoletaApi[]>(periodo.anio ? `/boletas?periodo=${clavePeriodo(periodo).replace('-', '')}` : '/boletas');
     return lista.map(aBoleta);
   }
 

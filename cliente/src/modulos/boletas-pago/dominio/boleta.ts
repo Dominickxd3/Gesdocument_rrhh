@@ -66,6 +66,7 @@ export interface DetalleBoleta {
 export interface Boleta {
   id: string;
   numero: number;
+  periodo?: Pick<Periodo, 'anio' | 'mes'>;
   dni: string;
   trabajador: string;
   /** Cuenta del colaborador en la plataforma. */
@@ -96,8 +97,12 @@ export const NOMBRES_MESES = [
 ];
 
 export function nombrePeriodo({ anio, mes }: Pick<Periodo, 'anio' | 'mes'>): string {
+  if (!anio && !mes) return 'Todos los periodos';
   return `${NOMBRES_MESES[mes - 1]} ${anio}`;
 }
+
+/** Seleccion de consulta global; no representa una planilla que pueda enviarse en bloque. */
+export const TODOS_PERIODOS: Periodo = { anio: 0, mes: 0, estado: 'cerrado' };
 
 export function clavePeriodo({ anio, mes }: Pick<Periodo, 'anio' | 'mes'>): string {
   return `${anio}-${String(mes).padStart(2, '0')}`;

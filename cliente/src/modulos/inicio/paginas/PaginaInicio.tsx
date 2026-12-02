@@ -24,7 +24,7 @@ import type { Descanso } from '@/modulos/descansos-medicos/dominio/descanso';
 import { usePapeletasCompartidas } from '@/modulos/papeletas-permiso/aplicacion/almacenPapeletas';
 import { faltaFirmaColaborador } from '@/modulos/papeletas-permiso/dominio/papeleta';
 import { repositorioBoletas, useVersionBoletas } from '@/modulos/boletas-pago/aplicacion/repositorioBoletas';
-import type { Boleta } from '@/modulos/boletas-pago/dominio/boleta';
+import { TODOS_PERIODOS, type Boleta } from '@/modulos/boletas-pago/dominio/boleta';
 import { CeldaPersona } from '@/compartido/componentes/TablaListado';
 import { enlaceConFiltro } from '@/compartido/navegacion/filtroDeEnlace';
 import { useTrabajadores } from '@/modulos/trabajadores/aplicacion/almacenTrabajadores';
@@ -99,6 +99,23 @@ function diasEnMes(d: Descanso, mes: string) {
   return dias;
 }
 
+/** Todos los meses con actividad, incluyendo descansos que cruzan un mes. */
+function mesesDisponiblesDe(fechas: string[], descansos: Descanso[]) {
+  const claves = new Set(fechas.filter(f => /^\d{4}-\d{2}-\d{2}/.test(f)).map(f => f.slice(0,7)));
+  for (const d of descansos) {
+    if (!d.reconocido) continue;
+    const inicio = new Date(d.reconocido.inicio.slice(0,7) + '-01T12:00:00');
+    const fin = d.reconocido.fin.slice(0,7);
+    for (let i = 0; Number.isFinite(inicio.getTime()) && aDiaLocal(inicio).slice(0,7) <= fin && i < 1200; i++) {
+      claves.add(aDiaLocal(inicio).slice(0,7)); inicio.setMonth(inicio.getMonth()+1);
+    }
+  }
+  return [...claves].sort().map(clave => {
+    const fecha = new Date(clave + '-01T12:00:00');
+    return { clave, etiqueta: formatoMes.format(fecha).replace('.', '') + ' ' + clave.slice(2,4), nombre: mayuscula(formatoMesLargo.format(fecha)) };
+  });
+}
+
 /** Plazo de atención de cada pendiente, en días. */
 const PLAZOS = { papeletas: 1, descansos: 3, documentos: 3, incidencias: 7 };
 
@@ -144,7 +161,7 @@ function useBoletasDelMes(anio: number, mes: number) {
     void (async () => {
       try {
         const periodo=(await repositorioBoletas.listarPeriodos()).find(p=>p.anio===anio && p.mes===mes);
-        const lista=periodo?await repositorioBoletas.listarBoletas(periodo):[];
+        const lista=mes===0?await repositorioBoletas.listarBoletas(TODOS_PERIODOS):periodo?await repositorioBoletas.listarBoletas(periodo):[];
         if(vigente){cacheBoletas.set(clave,lista);setVersion(v=>v+1);}
       }catch {if(vigente){cacheBoletas.set(clave,[]);setVersion(v=>v+1);}}
     })();
@@ -156,7 +173,7 @@ function useBoletasDelMes(anio: number, mes: number) {
 }
 
 /** Periodo elegido: se conserva al ir a otra pantalla y volver a Inicio. */
-const periodoElegido = { anio: new Date().getFullYear(), mes: new Date().getMonth() + 1 };
+const periodoElegido = { anio: new Date().getFullYear(), mes: 0 };
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -167,16 +184,25 @@ function usePeriodo() {
   const [mes, setMes] = useState(periodoElegido.mes);
   periodoElegido.anio = anio;
   periodoElegido.mes = mes;
-  const clave = `${anio}-${String(mes).padStart(2, '0')}`;
+  const clave = mes ? `${anio}-${String(mes).padStart(2, '0')}` : '';
   // No se puede elegir un mes que aún no llega.
-  const mesesDisponibles = MESES.map((m, i) => ({ label: mayuscula(m), value: i + 1 })).filter((m) => anio < hoy.getFullYear() || m.value <= hoy.getMonth() + 1);
-  const anios = [hoy.getFullYear() - 1, hoy.getFullYear()].map((a) => ({ label: String(a), value: a }));
+  const mesesDisponibles = [{ label: 'Todos los periodos', value: 0 }, ...MESES.map((m, i) => ({ label: mayuscula(m), value: i + 1 }))];
+  const papeletas = usePapeletasCompartidas();
+  const descansos = useListaDescansos();
+  const [aniosBoletas, setAniosBoletas] = useState<number[]>([]);
+  useEffect(() => {
+    let activo = true;
+    void repositorioBoletas.listarPeriodos().then(ps => { if (activo) setAniosBoletas(ps.map(p => p.anio)); }).catch(() => undefined);
+    return () => { activo = false; };
+  }, []);
+  const anios = [...new Set([hoy.getFullYear(), anio, ...aniosBoletas, ...papeletas.map(p => Number(p.fecha.slice(0,4))), ...descansos.map(d => Number(d.inicio.slice(0,4)))])].filter(a => a > 1900 && a < 2200).sort((a,b) => b-a).map(a => ({label:String(a),value:a}));
   const filtro = (
     <div className="inicio__filtro">
       <span>Periodo</span>
       <Dropdown value={mes} options={mesesDisponibles} onChange={(e) => setMes(e.value)} aria-label="Mes" className="inicio__mes" />
       <Dropdown
         value={anio}
+        disabled={!mes}
         options={anios}
         onChange={(e) => {
           setAnio(e.value);
@@ -187,7 +213,7 @@ function usePeriodo() {
       />
     </div>
   );
-  return { anio, mes, clave, nombreMes: MESES[mes - 1], esMesActual: anio === hoy.getFullYear() && mes === hoy.getMonth() + 1, filtro };
+  return { anio, mes, clave, nombreMes: mes ? MESES[mes - 1] : 'todos los periodos', todos: !mes, esMesActual: anio === hoy.getFullYear() && mes === hoy.getMonth() + 1, filtro };
 }
 
 /** Semáforo de los meses: el menor en rojo, el mayor en verde y los del medio en amarillo. */
@@ -208,7 +234,7 @@ function TableroGestor() {
   const incidencias = useIncidencias();
   const descansos = useListaDescansos();
   const trabajadores = useTrabajadores();
-  const { anio, mes, clave, nombreMes, filtro } = usePeriodo();
+  const { anio, mes, clave, nombreMes, todos, filtro } = usePeriodo();
   const [tendencia, setTendencia] = useState<'papeletas' | 'descansos'>('papeletas');
   const [top, setTop] = useState<Top>('firmas');
   const boletas = useBoletasDelMes(anio, mes);
@@ -249,12 +275,12 @@ function TableroGestor() {
   const areasMasFirmadas = [...porArea.values()].sort((a, b) => b.valor - a.valor || b.total - a.total || a.etiqueta.localeCompare(b.etiqueta, 'es')).slice(0, 5);
 
   /* --- KPI 3 y gráfico 2: tendencia de los 6 meses que terminan en el mes elegido --- */
-  const meses = ultimosMeses(3, new Date(anio, mes - 1, 1));
+  const meses = todos ? mesesDisponiblesDe(papeletas.map(p => p.fecha), descansos) : ultimosMeses(3, new Date(anio, mes - 1, 1));
   // Cada mes del año tiene su color.
   const papeletasMes: Mes[] = meses.map((m) => ({ etiqueta: m.etiqueta, nombre: m.nombre, valor: papeletas.filter((p) => p.estado !== 'anulada' && p.fecha.startsWith(m.clave)).length }));
   const descansoMes: Mes[] = meses.map((m) => ({ etiqueta: m.etiqueta, nombre: m.nombre, valor: descansos.reduce((s, d) => s + diasEnMes(d, m.clave), 0) }));
-  const diasActual = descansoMes[descansoMes.length - 1].valor;
-  const diasAnterior = descansoMes[descansoMes.length - 2].valor;
+  const diasActual = todos ? descansos.reduce((s,d) => s + diasEnMes(d,''),0) : (descansoMes.at(-1)?.valor ?? 0);
+  const diasAnterior = todos ? 0 : (descansoMes.at(-2)?.valor ?? 0);
   const descansosDelMes = descansos.filter((d) => diasEnMes(d, clave) > 0).length;
 
   /* --- Top 5 de trabajadores del mes --- */
@@ -289,8 +315,8 @@ function TableroGestor() {
   const abrirFila = (dni: string) =>
     navegar(
       top === 'firmas'
-        ? enlaceConFiltro('/boletas-pago', { dni, anio, mes })
-        : enlaceConFiltro(top === 'papeletas' ? '/papeletas-permiso' : '/descansos-medicos', { dni, desde: primerDia, hasta: ultimoDiaMes }),
+        ? enlaceConFiltro('/boletas-pago', todos ? { dni } : { dni, anio, mes })
+        : enlaceConFiltro(top === 'papeletas' ? '/papeletas-permiso' : '/descansos-medicos', todos ? { dni } : { dni, desde: primerDia, hasta: ultimoDiaMes }),
       { state: { volverA: 'Inicio' } },
     );
 
@@ -318,9 +344,9 @@ function TableroGestor() {
           titulo="Días de descanso médico"
           icono="pi pi-heart"
           cantidad={<>{diasActual} <span className="gr-unidad">{diasActual === 1 ? 'día' : 'días'}</span></>}
-          estado={diasActual <= diasAnterior ? 'bien' : diasActual <= diasAnterior * 1.2 ? 'atencion' : 'critico'}
-          etiqueta={diasActual <= diasAnterior ? 'Bajó o igual' : diasActual <= diasAnterior * 1.2 ? 'Subió un poco' : 'Subió mucho'}
-          detalle={`${cuenta(descansosDelMes, "descanso médico", "descansos médicos")} · ${MESES[(mes + 10) % 12]}: ${cuenta(diasAnterior, "día", "días")}`}
+          estado={todos || diasActual <= diasAnterior ? 'bien' : diasActual <= diasAnterior * 1.2 ? 'atencion' : 'critico'}
+          etiqueta={todos ? 'Acumulado' : diasActual <= diasAnterior ? 'Bajó o igual' : diasActual <= diasAnterior * 1.2 ? 'Subió un poco' : 'Subió mucho'}
+          detalle={todos ? cuenta(descansosDelMes, 'descanso médico', 'descansos médicos') : `${cuenta(descansosDelMes, "descanso médico", "descansos médicos")} · ${MESES[(mes + 10) % 12]}: ${cuenta(diasAnterior, "día", "días")}`}
           alAbrir={() => navegar('/descansos-medicos')}
         />
       </div>
@@ -349,7 +375,7 @@ function TableroGestor() {
 
       <TarjetaGrafico
         titulo={`Top ${Math.max(1, tablaTop.filas.length)} · ${tablaTop.titulo}`}
-        pregunta={`${mayuscula(nombreMes)} ${anio}`}
+        pregunta={todos ? 'Todos los periodos' : `${mayuscula(nombreMes)} ${anio}`}
         extra={
           <Pestanas
             valor={top}
@@ -406,7 +432,7 @@ function TableroTrabajador({ usuario }: { usuario: UsuarioSesion }) {
   const documentos = useDocumentos();
   const descansos = useListaDescansos();
   const incidencias = useIncidencias();
-  const { anio, mes, clave, nombreMes, esMesActual, filtro } = usePeriodo();
+  const { anio, mes, clave, nombreMes, todos, esMesActual, filtro } = usePeriodo();
   const [misBoletas, setMisBoletas] = useState<{ anio: number; mes: number; firmada: boolean }[] | null>(null);
   const dni = usuario.dni;
   const esSeguridad = usuario.rol === 'seguridad';
@@ -424,7 +450,7 @@ function TableroTrabajador({ usuario }: { usuario: UsuarioSesion }) {
 
   const delMes = (fecha: string) => diaLocalDe(fecha).startsWith(clave);
   const finDelMes = `${clave}-${String(new Date(anio, mes, 0).getDate()).padStart(2, '0')}`;
-  const hastaElMes = (fecha: string) => diaLocalDe(fecha) <= finDelMes;
+  const hastaElMes = (fecha: string) => todos || diaLocalDe(fecha) <= finDelMes;
 
   /* --- Lo que tiene por atender del periodo (lo registrado ese mes que sigue pendiente) --- */
   const misDocumentos = documentos.filter((d) => d.dni === dni && habilitadoParaTrabajador(d));
@@ -449,7 +475,7 @@ function TableroTrabajador({ usuario }: { usuario: UsuarioSesion }) {
   const totalPendientes = porAtender.reduce((s, p) => s + p.cantidad, 0);
 
   /* --- Firmas acumuladas del año hasta el mes elegido --- */
-  const boletasAnio = (misBoletas ?? []).filter((b) => b.anio === anio && b.mes <= mes);
+  const boletasAnio = (misBoletas ?? []).filter((b) => todos || (b.anio === anio && b.mes <= mes));
   const boletasFirmadas = boletasAnio.filter((b) => b.firmada).length;
   const documentosHasta = misDocumentos.filter((d) => hastaElMes(enviadoEl(d)));
   const firmas: FilaPorcentaje[] = [
@@ -460,7 +486,7 @@ function TableroTrabajador({ usuario }: { usuario: UsuarioSesion }) {
   /* --- Días de descanso del mes y papeletas de los 3 meses hasta el elegido --- */
   const diasDescanso = descansos.filter((d) => d.trabajador.dni === dni).reduce((s, d) => s + diasEnMes(d, clave), 0);
   const papeletasMes: Mes[] = conSemaforo(
-    ultimosMeses(3, new Date(anio, mes - 1, 1)).map((m) => ({
+    (todos ? mesesDisponiblesDe(papeletas.filter(p => p.trabajador.dni === dni).map(p => p.fecha), descansos.filter(d => d.trabajador.dni === dni)) : ultimosMeses(3, new Date(anio, mes - 1, 1))).map((m) => ({
       etiqueta: m.etiqueta,
       nombre: m.nombre,
       valor: papeletas.filter((p) => (p.trabajador?.dni || '').trim() === (dni || '').trim() && p.estado !== 'anulada' && p.fecha.startsWith(m.clave)).length,
@@ -498,7 +524,7 @@ function TableroTrabajador({ usuario }: { usuario: UsuarioSesion }) {
       </div>
 
       <div className="gr-graficos">
-        <TarjetaGrafico titulo="Mis firmas" pregunta={`De enero a ${nombreMes} de ${anio}`} accion={{ etiqueta: 'Ver', alPresionar: () => navegar('/mi-expediente') }}>
+        <TarjetaGrafico titulo="Mis firmas" pregunta={todos ? 'Todos los periodos' : `De enero a ${nombreMes} de ${anio}`} accion={{ etiqueta: 'Ver', alPresionar: () => navegar('/mi-expediente') }}>
           {firmas.length ? (
             <BarrasMeta filas={firmas} meta={100} unidad="firmados" ordenado estadoDe={(pct) => (pct > 50 ? 'bien' : pct === 50 ? 'atencion' : 'critico')} />
           ) : (

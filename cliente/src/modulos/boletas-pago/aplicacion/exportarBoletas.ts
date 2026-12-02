@@ -3,8 +3,9 @@ import { formatearFecha } from './formato';
 
 /** Descarga las boletas como CSV (separado por ";", se abre directamente en Excel). */
 export function exportarBoletasCsv(boletas: Boleta[], periodo: Periodo): void {
-  const encabezados = ['DNI', 'Trabajador', 'Área', 'Cargo', 'Neto a pagar', 'Firma', 'Fecha de firma', 'Envío', 'Fecha de envío'];
+  const encabezados = ['Periodo', 'DNI', 'Trabajador', 'Área', 'Cargo', 'Neto a pagar', 'Firma', 'Fecha de firma', 'Envío', 'Fecha de envío'];
   const filas = boletas.map((b) => [
+    b.periodo ? nombrePeriodo(b.periodo) : b.detalle.periodoPlanilla,
     b.dni,
     b.trabajador,
     b.area,

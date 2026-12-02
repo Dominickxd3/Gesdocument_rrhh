@@ -254,7 +254,7 @@ export function ColumnasMes({ meses, unidad, semaforo = false, resumen = true, c
   const u = (n: number) => (n === 1 ? unidad[0] : unidad[1]);
 
   return (
-    <div className="gr-columnas">
+    <div className={`gr-columnas${meses.length > 6 ? ' es-extenso' : ''}`}>
       {resumen && (
       <p className="gr-columnas__resumen">
         <strong>{actual.valor}</strong> {u(actual.valor)} en {actual.nombre.toLowerCase()}

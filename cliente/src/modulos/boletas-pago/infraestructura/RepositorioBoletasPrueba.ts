@@ -65,6 +65,7 @@ export class RepositorioBoletasPrueba implements RepositorioBoletas {
   }
 
   async listarBoletas(periodo: Periodo): Promise<Boleta[]> {
+    if (!periodo.anio) return (await Promise.all((await this.listarPeriodos()).map(p => this.listarBoletas(p)))).flat();
     await esperar();
     return structuredClone(this.obtener(periodo));
   }

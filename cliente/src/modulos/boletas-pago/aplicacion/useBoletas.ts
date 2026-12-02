@@ -4,6 +4,7 @@ import { useVersionBoletas } from './repositorioBoletas';
 import { leerFiltroDeEnlace } from '@/compartido/navegacion/filtroDeEnlace';
 import {
   calcularResumen,
+  TODOS_PERIODOS,
   clavePeriodo,
   cumpleBusqueda,
   cumpleFiltroEstado,
@@ -45,7 +46,7 @@ export function useBoletas(repositorio: RepositorioBoletas) {
     void Promise.all([repositorio.obtenerConfiguracion(),repositorio.listarPeriodos()]).then(([config,lista])=>{
       if(!vigente)return;setConfiguracion(config);setPeriodos(lista);
       const delEnlace=lista.find(p=>p.anio===enlace.anio && p.mes===enlace.mes);
-      setPeriodo(delEnlace??lista.find(p=>p.estado==='cerrado')??lista[0]??null);
+      setPeriodo(delEnlace??(lista.length?TODOS_PERIODOS:null));
       if(!lista.length)setCargando(false);
     }).catch(e=>{if(vigente){setError((e as Error).message);setCargando(false);}});
     return ()=>{vigente=false;};
@@ -65,6 +66,7 @@ export function useBoletas(repositorio: RepositorioBoletas) {
 
   const cambiarPeriodo = useCallback(
     (clave: string) => {
+      if (clave === clavePeriodo(TODOS_PERIODOS)) { setPeriodo(TODOS_PERIODOS); return; }
       const encontrado = periodos.find((p) => clavePeriodo(p) === clave);
       if (encontrado) setPeriodo(encontrado);
     },

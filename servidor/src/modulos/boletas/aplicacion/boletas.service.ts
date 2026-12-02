@@ -69,7 +69,6 @@ export class ServicioBoletas {
 
   async listar(dni: string | null, periodo: string | null): Promise<BoletaApi[]> {
     if (periodo && !PERIODO.test(periodo)) throw new BadRequestException('Periodo no válido (AAAAMM).');
-    if (!dni && !periodo) throw new BadRequestException('Indica el periodo o el trabajador.');
     const filas = await this.repositorio.listar({ dni, periodo });
     return filas.map((f) => this.aApi(f));
   }

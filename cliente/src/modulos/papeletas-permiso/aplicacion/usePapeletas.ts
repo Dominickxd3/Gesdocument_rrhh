@@ -1,5 +1,5 @@
 import { ahoraLocal } from '@/compartido/formato/fechas';
-import { SIN_RANGO, enRango, soloHoy, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
+import { SIN_RANGO, enRango, type RangoFechas } from '@/compartido/componentes/FiltroFechas';
 import { ordenarPorTrabajador } from '@/compartido/formato/orden';
 import { useCallback, useMemo, useState } from 'react';
 import { leerFiltroDeEnlace } from '@/compartido/navegacion/filtroDeEnlace';
@@ -46,7 +46,7 @@ export function usePapeletas(usuario = USUARIO_PRUEBA) {
   // Si se llega desde el Inicio, ya viene filtrado por trabajador y periodo.
   const [filtros, setFiltros] = useState<FiltrosPapeletas>(() => {
     const e = leerFiltroDeEnlace();
-    return { ...FILTROS_INICIALES, busqueda: e.dni ?? '', fechas: e.desde ? { desde: e.desde, hasta: e.hasta ?? null } : soloHoy() };
+    return { ...FILTROS_INICIALES, busqueda: e.dni ?? '', fechas: e.desde ? { desde: e.desde, hasta: e.hasta ?? null } : SIN_RANGO };
   });
   const [seleccion, setSeleccion] = useState<Papeleta[]>([]);
 

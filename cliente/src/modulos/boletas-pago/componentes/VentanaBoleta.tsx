@@ -1,5 +1,5 @@
 import { useBoletaConFirma } from '../aplicacion/useBoletaConFirma';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { guardarComoPdf, nombreArchivo } from '@/compartido/documentos/guardarComoPdf';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
@@ -21,7 +21,7 @@ interface PropiedadesVentanaBoleta {
 export function VentanaBoleta({
   boleta: boletaSinFirma,
   configuracion,
-  periodo,
+  periodo: periodoSeleccionado,
   enviando,
   alCerrar,
   alEnviar,
@@ -29,6 +29,7 @@ export function VentanaBoleta({
   alRevertirFirma,
 }: PropiedadesVentanaBoleta) {
   const hoja = useRef<HTMLDivElement>(null);
+  const periodo = useMemo(() => boletaSinFirma?.periodo ? { ...periodoSeleccionado, ...boletaSinFirma.periodo } : periodoSeleccionado, [periodoSeleccionado, boletaSinFirma?.periodo]);
   // Al abrir una boleta firmada se trae la imagen de la firma.
   const boleta = useBoletaConFirma(periodo, boletaSinFirma);
   const encabezado = boleta && (
