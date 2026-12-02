@@ -126,6 +126,7 @@ function PapeletasRrhh() {
         alAbrir={(p) => setIdDetalle(p.id)}
         alAprobar={(p) => aprobar([p])}
         alRechazar={(p) => setARechazar([p])}
+        alAnular={anular}
         alLimpiarFiltros={pp.limpiarFiltros}
       />
 
