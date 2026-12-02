@@ -94,14 +94,14 @@ export interface ControlSalida {
   nota?: string;
 }
 
-/** Mas reciente por creacion, independientemente de la fecha solicitada para el permiso. */
-export function compararCreacionReciente(a: Papeleta, b: Papeleta): number {
+/** Fecha del permiso descendente; en el mismo dia, la ultima creada aparece primero. */
+export function compararPapeletasRecientes(a: Papeleta, b: Papeleta): number {
   const creado = (p: Papeleta) => {
     const fecha = p.historial.find(e => e.accion === 'creada')?.fecha;
     const instante = fecha ? Date.parse(fecha) : NaN;
     return Number.isFinite(instante) ? instante : 0;
   };
-  return creado(b) - creado(a) || b.numero - a.numero || b.id.localeCompare(a.id);
+  return b.fecha.localeCompare(a.fecha) || creado(b) - creado(a) || b.numero - a.numero || b.id.localeCompare(a.id);
 }
 
 export interface DatosPapeleta {
