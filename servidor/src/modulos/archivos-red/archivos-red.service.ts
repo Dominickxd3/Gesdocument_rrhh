@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ServiceUnavailableException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ServiceUnavailableException, ForbiddenException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -589,4 +589,15 @@ export class ServicioArchivosRed {
 
     return await this.guardar('papeletas', p.Dni, nombrePdf, 'application/pdf', pdf, `papeleta:${id}`, usuario, sub);
   }
+}
+
+/**
+ * Copia en la carpeta de red sin hacer esperar a nadie: primero se guarda en la base, se avisa y se responde;
+ * la escritura en \10.10.1.1 (lenta) sigue en segundo plano. Si falla, queda en el registro del servidor.
+ */
+const registroRed = new Logger('ArchivosRed');
+export function enSegundoPlano(que: string, tarea: () => Promise<unknown>): void {
+  setImmediate(() => {
+    tarea().catch((e: Error) => registroRed.warn(`No se pudo guardar en la red (${que}): ${e?.message ?? e}`));
+  });
 }

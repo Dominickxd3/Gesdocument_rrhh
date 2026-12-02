@@ -1,4 +1,4 @@
-import { ServicioArchivosRed } from '../../archivos-red/archivos-red.service';
+import { ServicioArchivosRed, enSegundoPlano } from '../../archivos-red/archivos-red.service';
 import { ServicioTiempoReal, type AvisoColaborador } from '../../tiempo-real/tiempo-real.module';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { fecha, fechaHora, firmaADataUrl, firmaDesdeDataUrl, hora, textoOpcional, validarFecha, validarHora, validarDocumento } from '../../base-datos/formato';
@@ -104,11 +104,8 @@ export class ServicioPapeletas {
 
   private async publicar(f: FilaPapeleta, aviso?: AvisoColaborador) {
     this.tiempo.emitir('papeletas', (f.Dni ?? '').trim() || undefined, f.Sede, aviso);
-    try {
-      await this.red.papeleta(f.IdPP);
-    } catch {
-      /* La sincronización en red no debe bloquear el flujo ni el aviso en tiempo real. */
-    }
+    // La copia en la red no bloquea la respuesta ni el aviso en tiempo real.
+    enSegundoPlano(`papeleta ${f.IdPP}`, () => this.red.papeleta(f.IdPP));
     return this.aApi(f);
   }
   private async existente(idPP: number): Promise<FilaPapeleta> {

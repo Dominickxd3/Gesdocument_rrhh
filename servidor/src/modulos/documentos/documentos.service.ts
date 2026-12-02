@@ -1,4 +1,4 @@
-import { ETIQUETAS_TIPO, ServicioArchivosRed } from '../archivos-red/archivos-red.service';
+import { ETIQUETAS_TIPO, ServicioArchivosRed, enSegundoPlano } from '../archivos-red/archivos-red.service';
 import { ServicioTiempoReal } from '../tiempo-real/tiempo-real.module';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -153,8 +153,9 @@ export class ServicioDocumentos {
           ELSE INSERT INTO gd.DocumentoArchivoPlataforma(IdDocumento,Version,Nombre,Tipo,Archivo) VALUES(@id,@version,@nombre,@tipo,@archivo);
         COMMIT;`);
     if(!rowsAffected.some(n=>n===1))throw new ConflictException('Otra sesión modificó el documento. Actualiza antes de continuar.');
-    if(!eliminado)await this.red.documento(id,u.id);
     this.cambios.next({dni:f.Dni});
+    // La copia (o el renombrado «ANULADO») en la red sigue en segundo plano.
+    if(!eliminado)enSegundoPlano(`documento ${id}`, () => this.red.documento(id,u.id));
     if(!eliminado&&d.estado==='pendiente_firma'&&['enviar','corregir'].includes(accion))this.avisarPorFirmar(f.Dni,accion==='corregir');
     if(accion==='anular')this.tiempo.emitir('documentos',f.Dni,null,{titulo:`RR. HH. anuló tu ${ETIQUETAS_TIPO[d.tipo]??'documento'}`,detalle:texto(c.motivo,500)||undefined,ruta:'/mi-expediente/documentos'});
     return eliminado?{id,eliminado:true}:this.obtener(id,u);
