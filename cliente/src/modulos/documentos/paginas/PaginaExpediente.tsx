@@ -82,7 +82,8 @@ export function PaginaExpediente() {
       />
 
       <VentanaDocumento
-        documento={detalle}
+        // Mientras se confirma (corregir, retirar, anular, eliminar), el detalle se oculta; al cancelar vuelve a aparecer.
+        documento={gestion ? null : detalle}
         modo="rrhh"
         alCerrar={() => setIdDetalle(null)}
         alEnviar={async (d) => {
@@ -103,6 +104,7 @@ export function PaginaExpediente() {
           const borrador = d.estado === 'preparacion';
           await corregirDocumento(d, usuario.nombre, c);
           setGestion(null);
+          setIdDetalle(null);
           avisar(borrador ? 'Cambios guardados' : 'Corrección enviada', borrador ? 'El documento sigue en preparación.' : 'El trabajador verá la versión corregida para firmar.');
           } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
@@ -110,6 +112,7 @@ export function PaginaExpediente() {
           try {
           await retirarDocumento(d, usuario.nombre, motivo);
           setGestion(null);
+          setIdDetalle(null);
           avisar('Envío retirado', 'El trabajador ya no lo ve. Quedó en preparación.');
           } catch(e) { notificar.error('No se pudo guardar el documento',(e as Error).message); }
         }}
@@ -117,6 +120,7 @@ export function PaginaExpediente() {
           try {
             await anularDocumento(d, motivo);
             setGestion(null);
+            setIdDetalle(null);
             avisar('Documento anulado', 'El requisito vuelve a faltar: prepara uno nuevo para que lo firme.');
           } catch (e) { notificar.error('No se pudo anular el documento', (e as Error).message); }
         }}

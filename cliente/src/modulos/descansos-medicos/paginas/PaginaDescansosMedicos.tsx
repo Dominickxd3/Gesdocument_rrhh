@@ -54,6 +54,7 @@ function RevisionDescansos() {
       avisar(`Descanso N° ${detalle.numero} rechazado`, texto, 'info');
     }
     setMotivo(null);
+    setIdDetalle(null); // al confirmar, el detalle queda cerrado (al cancelar vuelve a aparecer)
   };
 
 

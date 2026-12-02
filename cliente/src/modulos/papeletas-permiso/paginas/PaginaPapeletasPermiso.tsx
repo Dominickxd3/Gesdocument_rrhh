@@ -75,7 +75,11 @@ function PapeletasRrhh() {
     setARechazar([]);
     return ejecutar(
       () => pp.rechazar(lista.map((p) => p.id), motivo),
-      () => avisar(lista.length === 1 ? `Papeleta N° ${numeroPapeleta(lista[0].numero)} rechazada` : `${lista.length} papeletas rechazadas`, motivo),
+      () => {
+        // Si se rechazó desde el detalle, el detalle queda cerrado (como al anular).
+        if (lista.some((p) => p.id === idDetalle)) setIdDetalle(null);
+        avisar(lista.length === 1 ? `Papeleta N° ${numeroPapeleta(lista[0].numero)} rechazada` : `${lista.length} papeletas rechazadas`, motivo);
+      },
     );
   };
 
@@ -139,7 +143,8 @@ function PapeletasRrhh() {
       )}
 
       <PanelDetalle
-        papeleta={aAnular ? null : detalle}
+        // Mientras se confirma anular o rechazar, el detalle se oculta; al cancelar vuelve a aparecer.
+        papeleta={aAnular || aRechazar.length ? null : detalle}
         alCerrar={() => setIdDetalle(null)}
         alAprobar={(p) => aprobar([p])}
         alRechazar={(p) => setARechazar([p])}

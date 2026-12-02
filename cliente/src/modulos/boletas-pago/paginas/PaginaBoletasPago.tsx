@@ -81,6 +81,7 @@ function BoletasRrhh() {
     try {
       await boletas.revertirFirma(boleta, motivo);
       setAnulando(null);
+      setIdDetalle(null); // la boleta queda cerrada (al cancelar, en cambio, vuelve a aparecer)
       aviso.current?.show({ severity: 'success', summary: 'Firma anulada y boleta reenviada', detail: 'El colaborador la verá en «Por firmar».', life: 3500 });
     } catch (e) {
       aviso.current?.show({ severity: 'error', summary: 'No se pudo anular la firma', detail: (e as Error).message });
@@ -179,7 +180,8 @@ function BoletasRrhh() {
       />
 
       <VentanaBoleta
-        boleta={boletaDetalle}
+        // Mientras se confirma «Anular firma», la boleta se oculta; al cancelar vuelve a aparecer.
+        boleta={anulando ? null : boletaDetalle}
         configuracion={configuracion}
         periodo={periodo}
         enviando={boletas.enviando}

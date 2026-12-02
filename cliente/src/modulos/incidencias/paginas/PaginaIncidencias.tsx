@@ -117,9 +117,10 @@ function IncidenciasRrhh() {
         ayuda="Queda en el expediente de la incidencia con tu nombre y la fecha."
         boton="Registrar"
         alCerrar={() => setDialogo(null)}
-        alConfirmar={(texto) => {
-          if (detalle) registrarActuacion(detalle, 'actuacion', texto, usuario.nombre);
+        alConfirmar={async (texto) => {
+          if (detalle) { try { await registrarActuacion(detalle, 'actuacion', texto, usuario.nombre); } catch { return; } }
           setDialogo(null);
+          setIdDetalle(null);
           avisar('Actuación registrada', 'La incidencia está en investigación.');
         }}
       />
@@ -130,18 +131,20 @@ function IncidenciasRrhh() {
         boton="Cerrar incidencia"
         sugerencias={['Explicación justificada; se orienta verbalmente.', 'No se confirmaron los hechos.']}
         alCerrar={() => setDialogo(null)}
-        alConfirmar={(texto) => {
-          if (detalle) cerrarSinMemorandum(detalle, texto, usuario.nombre);
+        alConfirmar={async (texto) => {
+          if (detalle) { try { await cerrarSinMemorandum(detalle, texto, usuario.nombre); } catch { return; } }
           setDialogo(null);
+          setIdDetalle(null);
           avisar('Incidencia cerrada sin memorándum');
         }}
       />
       <VentanaEmitirMemorandum
         incidencia={dialogo === 'emitir' ? detalle : null}
         alCerrar={() => setDialogo(null)}
-        alEmitir={(i, modelo, texto, plazo) => {
-          emitirMemorandum(i, modelo, texto, plazo, usuario.nombre);
+        alEmitir={async (i, modelo, texto, plazo) => {
+          try { await emitirMemorandum(i, modelo, texto, plazo, usuario.nombre); } catch { return; }
           setDialogo(null);
+          setIdDetalle(null);
           avisar('Memorándum emitido', 'El trabajador debe firmar la recepción.');
         }}
       />
