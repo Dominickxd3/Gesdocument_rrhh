@@ -99,7 +99,7 @@ async function contenidosSustentos(nombres: Partial<Record<TipoSustento, string>
 async function actualizar(id:string,evento:Omit<EventoHistorial,'fecha'>,cambios:Partial<Descanso>){
  const actual=descansos.find(d=>d.id===id);if(!actual)throw new Error('Descanso no encontrado.');
  const siguiente={...actual,...cambios,historial:[...actual.historial,{...evento,fecha:ahora()}]};
- try{await archivarRegistro('descansos',siguiente,siguiente.trabajador.dni,Object.values(siguiente.sustentos));}catch(e){console.warn('No se pudo archivar descanso en la red:',e);}
+ void archivarRegistro('descansos',siguiente,siguiente.trabajador.dni,Object.values(siguiente.sustentos)).catch((e)=>console.warn('No se pudo archivar descanso en la red:',e)); // copia en la red en segundo plano
  publicar(descansos.map(d=>d.id===id?siguiente:d));
 }
 
@@ -115,7 +115,7 @@ export async function registrarAviso(datos: DatosAviso, usuario: string): Promis
       method: 'POST',
       body: JSON.stringify({ ...datos, archivosSustento, estado: completo ? 'pendiente_revision' : 'aviso', plazo: completo ? null : sumarDiasHabiles(HOY, PLAZO_PRESENTAR) }),
     }));
-    try{await archivarRegistro('descansos',nuevo,nuevo.trabajador.dni,Object.values(nuevo.sustentos));}catch(e){console.warn('No se pudo archivar descanso en la red:',e);}
+    void archivarRegistro('descansos',nuevo,nuevo.trabajador.dni,Object.values(nuevo.sustentos)).catch((e)=>console.warn('No se pudo archivar descanso en la red:',e)); // copia en la red en segundo plano
     reemplazar(nuevo);
     return nuevo.numero;
   }
@@ -134,7 +134,7 @@ export async function registrarAviso(datos: DatosAviso, usuario: string): Promis
       estado: conCertificado ? 'pendiente_revision' : 'aviso',
       historial,
     };
-  try{await archivarRegistro('descansos',nuevo,nuevo.trabajador.dni,Object.values(nuevo.sustentos));}catch(e){console.warn('No se pudo archivar descanso en la red:',e);}
+  void archivarRegistro('descansos',nuevo,nuevo.trabajador.dni,Object.values(nuevo.sustentos)).catch((e)=>console.warn('No se pudo archivar descanso en la red:',e)); // copia en la red en segundo plano
   publicar([nuevo,...descansos]);
   return numero;
 }
@@ -145,7 +145,7 @@ export const presentarSustentos = async (d: Descanso, nuevos: Partial<Record<Tip
   if (esReal()) {
     const archivosSustento = await contenidosSustentos(nuevos);
     const a = await accionServidor(d, { accion: 'sustentos', sustentos: nuevos, archivosSustento });
-    try{await archivarRegistro('descansos',a,a.trabajador.dni,Object.values(a.sustentos));}catch(e){console.warn('No se pudo archivar descanso en la red:',e);}
+    void archivarRegistro('descansos',a,a.trabajador.dni,Object.values(a.sustentos)).catch((e)=>console.warn('No se pudo archivar descanso en la red:',e)); // copia en la red en segundo plano
     return;
   }
   return actualizar(
