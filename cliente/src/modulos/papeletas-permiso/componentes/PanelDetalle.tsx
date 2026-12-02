@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import {
@@ -43,6 +44,9 @@ const ACCIONES: Record<EventoHistorial['accion'], { texto: string; icono: string
 /** Detalle de la papeleta en una ventana centrada (regla de diseño: nunca paneles laterales). */
 export function PanelDetalle(props: Propiedades) {
   const { papeleta: p, alCerrar } = props;
+  // Anular se confirma aquí mismo, en el pie del detalle (sin abrir otra ventana encima).
+  const [confirmandoAnular, setConfirmandoAnular] = useState(false);
+  useEffect(() => setConfirmandoAnular(false), [p?.id]);
 
   return (
     <Dialog
@@ -136,6 +140,20 @@ export function PanelDetalle(props: Propiedades) {
             </ol>
           </section>
 
+          {confirmandoAnular ? (
+          <footer className="pp-panel__pie pp-panel__pie--confirmar" role="alertdialog" aria-label={`Anular papeleta N° ${numeroPapeleta(p.numero)}`}>
+            <p className="pp-confirmar-anular">
+              <i className="pi pi-ban" aria-hidden="true" />
+              <span>
+                <strong>¿Anular la papeleta N° {numeroPapeleta(p.numero)}?</strong> Pasará a «Ver anuladas» y podrás restaurarla después.
+              </span>
+            </p>
+            <div className="pp-panel__decision">
+              <Button label="Cancelar" text autoFocus onClick={() => setConfirmandoAnular(false)} />
+              <Button label="Sí, anular" icon="pi pi-ban" className="pp-boton-rechazar-lleno" onClick={() => props.alAnular(p)} />
+            </div>
+          </footer>
+          ) : (
           <footer className="pp-panel__pie">
             {puedeResolver(p) && (
               <div className="pp-panel__decision">
@@ -158,10 +176,11 @@ export function PanelDetalle(props: Propiedades) {
                 <Button label="Restaurar" icon="pi pi-replay" text onClick={() => props.alRestaurar(p)} />
               )}
               {puedeAnular(p) && (
-                <Button label="Anular" icon="pi pi-ban" text className="pp-boton-peligro" onClick={() => props.alAnular(p)} />
+                <Button label="Anular" icon="pi pi-ban" text className="pp-boton-peligro" onClick={() => setConfirmandoAnular(true)} />
               )}
             </div>
           </footer>
+          )}
         </div>
       )}
     </Dialog>

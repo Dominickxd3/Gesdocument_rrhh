@@ -5,7 +5,6 @@ import { useUsuarioActual } from '@/compartido/sesion/ContextoSesion';
 import { esGestor } from '@/compartido/sesion/tipos';
 import { PaginaMisPapeletas } from './PaginaMisPapeletas';
 import { Button } from 'primereact/button';
-import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
 import { usePapeletas } from '../aplicacion/usePapeletas';
 import { cargarPapeletas, useOrigenPapeletas } from '../aplicacion/almacenPapeletas';
 import { AvisoDatosPrueba } from '@/compartido/componentes/AvisoDatosPrueba';
@@ -79,22 +78,15 @@ function PapeletasRrhh() {
     );
   };
 
+  // La confirmación está en el pie del detalle; al anular, el detalle se cierra (la papeleta pasa a «Ver anuladas»).
   const anular = (p: Papeleta) =>
-    confirmDialog({
-      header: `Anular papeleta N° ${numeroPapeleta(p.numero)}`,
-      message: 'Pasará a «Ver anuladas». Podrás restaurarla después.',
-      icon: 'pi pi-ban',
-      acceptLabel: 'Sí, anular',
-      rejectLabel: 'Cancelar',
-      acceptClassName: 'pp-boton-rechazar-lleno',
-      rejectClassName: 'p-button-text',
-      // Ventana compacta, como las demás confirmaciones; Enter no anula por accidente.
-      className: 'pp-confirmacion',
-      style: { width: '400px' },
-      breakpoints: { '480px': '92vw' },
-      defaultFocus: 'reject',
-      accept: () => void ejecutar(() => pp.anular(p.id), () => avisar(`Papeleta N° ${numeroPapeleta(p.numero)} anulada`, undefined, 'info')),
-    });
+    void ejecutar(
+      () => pp.anular(p.id),
+      () => {
+        setIdDetalle(null);
+        avisar(`Papeleta N° ${numeroPapeleta(p.numero)} anulada`, 'Pasó a «Ver anuladas».', 'info');
+      },
+    );
 
   const guardar = async (datos: DatosPapeleta) => {
     try {
@@ -106,7 +98,6 @@ function PapeletasRrhh() {
 
   return (
     <div className="pagina-papeletas">
-      <ConfirmDialog />
 
       <header className="pp-encabezado">
         <div>
