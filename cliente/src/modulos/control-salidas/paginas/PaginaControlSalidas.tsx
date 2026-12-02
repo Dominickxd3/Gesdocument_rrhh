@@ -14,7 +14,6 @@ import { hoyLocal } from '@/compartido/formato/fechas';
 import { fechaLarga } from '@/compartido/almacen/crearAlmacen';
 import '@/compartido/estilos/listados';
 import { nombreLegible } from '@/modulos/trabajadores/dominio/trabajador';
-import { SEDES } from '@/modulos/trabajadores/infraestructura/datosTrabajadores';
 import { formatearHora, type Papeleta, numeroPapeleta } from '@/modulos/papeletas-permiso/dominio/papeleta';
 import { registrarSalida, usePapeletasCompartidas } from '@/modulos/papeletas-permiso/aplicacion/almacenPapeletas';
 import { autorizacionDe, papeletasAutorizadas } from '../aplicacion/controlSalidas';
@@ -27,9 +26,10 @@ export function PaginaControlSalidas() {
   const papeletas = usePapeletasCompartidas();
   const aviso = useAviso();
   const [fecha, setFecha] = useState(hoyLocal);
-  const [sede, setSede] = useState<string | null>(usuario.sede ?? SEDES[0]);
+  const [sede, setSede] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [idAbierta, setIdAbierta] = useState<string | null>(null);
+  const sedes = useMemo(() => [...new Set(papeletas.map(p => p.trabajador.sede).filter((s): s is string => !!s))].sort(), [papeletas]);
 
   const autorizadas = useMemo(() => papeletasAutorizadas(papeletas, fecha, sede, busqueda), [papeletas, fecha, sede, busqueda]);
   const registradas = autorizadas.filter((p) => p.controlSalida).length;
@@ -87,7 +87,7 @@ export function PaginaControlSalidas() {
           <InputIcon className="pi pi-search" />
           <InputText value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por N°, nombre o DNI" aria-label="Buscar" />
         </IconField>
-        <Dropdown value={sede} options={SEDES} onChange={(e) => setSede(e.value ?? null)} placeholder="Todas las sedes" showClear className="pp-filtros__area" aria-label="Sede" />
+        <Dropdown value={sede} options={sedes} onChange={(e) => setSede(e.value ?? null)} placeholder="Todas las sedes" showClear className="pp-filtros__area" aria-label="Sede" />
         <input
           type="date"
           className="p-inputtext cs-fecha"
