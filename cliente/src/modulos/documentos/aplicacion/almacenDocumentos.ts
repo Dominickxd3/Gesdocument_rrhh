@@ -1,3 +1,4 @@
+import { alVolverALaPantalla } from '@/compartido/api/tiempoReal';
 import { ahoraIso, crearAlmacen } from '@/compartido/almacen/crearAlmacen';
 import { leerArchivoParaServidor } from '@/compartido/componentes/BotonArchivo';
 import { pedir } from '@/compartido/api/pedir';
@@ -107,6 +108,8 @@ function reiniciar() {
   conexion=new AbortController();void cargarDocumentos();void conectar(token,conexion);
 }
 if(typeof window!=='undefined')window.addEventListener(AVISO_SESION,reiniciar);
+// Al volver a la pestaña, se vuelven a pedir los documentos (respaldo del tiempo real).
+alVolverALaPantalla(()=>{if(leerSesion()?.token)void cargarDocumentos();});
 
 export function documentoDeMuestra(tipo: TipoDocumento): Documento {
   const hoy = ahoraIso().slice(0, 10);

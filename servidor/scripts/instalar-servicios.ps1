@@ -156,10 +156,14 @@ $webConfig = @"
       </rule>
     </rules></rewrite>
   </system.webServer>
+  <!-- Tiempo real: sin compresion dinamica en /api (retendria los avisos). -->
+  <location path="api"><system.webServer><urlCompression doDynamicCompression="false" /></system.webServer></location>
 </configuration>
 "@
 # ARR necesita proxy para reenviar /api. No se cambian bindings existentes.
 Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.webServer/proxy' -Name enabled -Value $true
+# Tiempo real: sin bufer en ARR, para que los avisos lleguen al instante.
+Set-WebConfigurationProperty -PSPath 'MACHINE/WEBROOT/APPHOST' -Filter 'system.webServer/proxy' -Name responseBufferLimit -Value 0
 [IO.File]::WriteAllText((Join-Path $carpetaCliente 'web.config'), $webConfig, [Text.UTF8Encoding]::new($false))
 # Vite copiara esta configuracion a dist en las siguientes compilaciones.
 [IO.File]::WriteAllText((Join-Path $raizProyecto 'cliente\public\web.config'), $webConfig, [Text.UTF8Encoding]::new($false))

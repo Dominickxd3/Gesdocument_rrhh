@@ -33,7 +33,21 @@ function sincronizarConexion(){
  abort=new AbortController();tokenConectado=token;
  void conectar(token,abort);
 }
+/**
+ * Respaldo del tiempo real: al volver a la pestaña o a la ventana, todos los módulos vuelven a pedir sus datos
+ * (por si un aviso se perdió, p. ej. con la computadora suspendida). Como máximo una vez cada 5 segundos.
+ */
+const alVolver=new Set<()=>void>();
+export function alVolverALaPantalla(avisar:()=>void){alVolver.add(avisar);return ()=>{alVolver.delete(avisar);};}
+let ultimaVuelta=0;
+function volverALaPantalla(){
+ if(document.visibilityState!=='visible'||!leerSesion()?.token)return;
+ const ahora=Date.now();if(ahora-ultimaVuelta<5000)return;ultimaVuelta=ahora;
+ emitir('reconectar');alVolver.forEach(f=>f());
+}
 if(typeof window!=='undefined'){
  window.addEventListener(AVISO_SESION,sincronizarConexion);
+ window.addEventListener('focus',volverALaPantalla);
+ document.addEventListener('visibilitychange',volverALaPantalla);
  sincronizarConexion();
 }
